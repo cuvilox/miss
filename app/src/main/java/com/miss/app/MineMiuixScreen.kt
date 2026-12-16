@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -868,9 +869,17 @@ private fun AccountSettingsSubPage(
                         caption = { CupertinoText("保留登录") },
                         onClick = { showClearCacheDialog = true },
                     )
+                    val context = LocalContext.current
+                    val versionLabel = remember(context) {
+                        runCatching {
+                            @Suppress("DEPRECATION")
+                            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                            "v${info.versionName.orEmpty().ifBlank { "1.0.1" }}"
+                        }.getOrDefault("v1.0.1")
+                    }
                     SectionItem(
                         title = { CupertinoText("当前版本") },
-                        trailingContent = { CupertinoText("v1.0.0") },
+                        trailingContent = { CupertinoText(versionLabel) },
                     )
                 }
             }
