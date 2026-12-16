@@ -58,6 +58,7 @@ import com.slapps.cupertino.CupertinoSegmentedControlTab
 import com.slapps.cupertino.CupertinoSurface
 import com.slapps.cupertino.CupertinoSwitch
 import com.slapps.cupertino.CupertinoText
+import com.slapps.cupertino.CupertinoTextField
 import com.slapps.cupertino.ExperimentalCupertinoApi
 import com.slapps.cupertino.MenuPickerAction
 import com.slapps.cupertino.icons.CupertinoIcons
@@ -72,6 +73,8 @@ import com.slapps.cupertino.icons.filled.Star
 import com.slapps.cupertino.icons.filled.TextBubble
 import com.slapps.cupertino.icons.filled.Trash
 import com.slapps.cupertino.icons.outlined.ChevronForward
+import com.slapps.cupertino.icons.outlined.Plus
+import com.slapps.cupertino.icons.outlined.Wifi
 import com.slapps.cupertino.section.CupertinoLinkIcon
 import com.slapps.cupertino.section.CupertinoSection
 import com.slapps.cupertino.section.SectionDropdownMenu
@@ -81,6 +84,7 @@ import com.slapps.cupertino.section.SectionStyle
 import com.slapps.cupertino.theme.CupertinoColors
 import com.slapps.cupertino.theme.CupertinoTheme
 import com.slapps.cupertino.theme.darkColorScheme
+import com.slapps.cupertino.theme.systemBlue
 import com.slapps.cupertino.theme.systemGreen
 import com.slapps.cupertino.theme.systemIndigo
 import com.slapps.cupertino.theme.systemOrange
@@ -110,6 +114,17 @@ data class MinePreferencesState(
     val adBlockEnabled: Boolean = true,
     val forceChineseEnabled: Boolean = true,
     val accentThemeIndex: Int = 0,
+    val activeSourceHost: String = "missav.ws",
+    val availableSources: List<String> = DEFAULT_SOURCE_HOSTS,
+    val customSources: List<String> = emptyList(),
+)
+
+val DEFAULT_SOURCE_HOSTS = listOf(
+    "missav.ws",
+    "missav.ai",
+    "missav.live",
+    "missav.com",
+    "missav123.com",
 )
 
 private data class HeroBannerItem(
@@ -117,7 +132,7 @@ private data class HeroBannerItem(
     val kicker: String,
     val title: String,
     val subtitle: String,
-    val url: String,
+    val path: String,
     val colors: List<Color>,
     val borderColor: Color,
 )
@@ -140,7 +155,7 @@ private val HERO_BANNER_ITEMS = listOf(
         kicker = "HOT TODAY",
         title = "今日热门",
         subtitle = "全站实时人气榜单",
-        url = "https://missav.ws/cn/today-hot",
+        path = "/cn/today-hot",
         colors = listOf(Color(0xFF521628), Color(0xFF2A1118), Color(0xFF120B0F)),
         borderColor = Color(0x30FF5580),
     ),
@@ -149,7 +164,7 @@ private val HERO_BANNER_ITEMS = listOf(
         kicker = "CHINESE SUB",
         title = "中文字幕",
         subtitle = "精校双语中文片源",
-        url = "https://missav.ws/cn/chinese-subtitle",
+        path = "/cn/chinese-subtitle",
         colors = listOf(Color(0xFF24334F), Color(0xFF141C2B), Color(0xFF0C0F16)),
         borderColor = Color(0x2E7AA8FF),
     ),
@@ -158,7 +173,7 @@ private val HERO_BANNER_ITEMS = listOf(
         kicker = "UNCENSORED",
         title = "无码流出",
         subtitle = "高清原画直出专区",
-        url = "https://missav.ws/cn/uncensored-leak",
+        path = "/cn/uncensored-leak",
         colors = listOf(Color(0xFF47331E), Color(0xFF261D14), Color(0xFF100D0B)),
         borderColor = Color(0x2EFFB86C),
     ),
@@ -167,7 +182,7 @@ private val HERO_BANNER_ITEMS = listOf(
         kicker = "NEW RELEASE",
         title = "新作上市",
         subtitle = "每日最新发售同步",
-        url = "https://missav.ws/cn/release",
+        path = "/cn/release",
         colors = listOf(Color(0xFF372152), Color(0xFF1E142A), Color(0xFF0E0B14)),
         borderColor = Color(0x2EB48CFF),
     ),
@@ -176,13 +191,12 @@ private val HERO_BANNER_ITEMS = listOf(
         kicker = "RANKING",
         title = "女优排行",
         subtitle = "人气演员热度榜",
-        url = "https://missav.ws/cn/actresses/ranking",
+        path = "/cn/actresses/ranking",
         colors = listOf(Color(0xFF1E403C), Color(0xFF132422), Color(0xFF0A1110)),
         borderColor = Color(0x2E5CE0C8),
     ),
 )
 
-@OptIn(ExperimentalCupertinoApi::class)
 @Composable
 fun MineMiuixScreen(
     sections: List<MineMenuSection>,
@@ -193,6 +207,9 @@ fun MineMiuixScreen(
     onOpenUrl: (String) -> Unit,
     onOpenLogin: () -> Unit,
     onLogout: () -> Unit,
+    onSelectSource: (String) -> Unit,
+    onAddCustomSource: (String) -> Unit,
+    onRemoveCustomSource: (String) -> Unit,
     onAdBlockChange: (Boolean) -> Unit,
     onForceChineseChange: (Boolean) -> Unit,
     onAccentThemeChange: (Int) -> Unit,
@@ -229,6 +246,9 @@ fun MineMiuixScreen(
                         palette = palette,
                         onOpenLogin = onOpenLogin,
                         onLogout = onLogout,
+                        onSelectSource = onSelectSource,
+                        onAddCustomSource = onAddCustomSource,
+                        onRemoveCustomSource = onRemoveCustomSource,
                         onAdBlockChange = onAdBlockChange,
                         onForceChineseChange = onForceChineseChange,
                         onAccentThemeChange = onAccentThemeChange,
@@ -238,6 +258,7 @@ fun MineMiuixScreen(
                     MineDashboardPage(
                         sections = sections,
                         account = account,
+                        activeSourceHost = prefs.activeSourceHost,
                         palette = palette,
                         onOpenAccountSettings = onOpenAccountSettings,
                         onOpenUrl = onOpenUrl,
@@ -253,6 +274,7 @@ fun MineMiuixScreen(
 private fun MineDashboardPage(
     sections: List<MineMenuSection>,
     account: MineAccountState,
+    activeSourceHost: String,
     palette: AccentPalette,
     onOpenAccountSettings: () -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -260,20 +282,20 @@ private fun MineDashboardPage(
     val channelKeys = listOf("jav", "amateur", "uncensored", "madou")
     val channelLabels = listOf("精选", "素人", "无码", "亚洲")
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val pagerState = rememberPagerState(pageCount = { HERO_BANNER_ITEMS.size })
+    val pagerState = rememberPagerState { HERO_BANNER_ITEMS.size }
 
     val cardSurfaceColor = CupertinoTheme.colorScheme.secondarySystemGroupedBackground
     val primaryLabelColor = CupertinoTheme.colorScheme.label
     val secondaryLabelColor = CupertinoTheme.colorScheme.secondaryLabel
     val chevronColor = CupertinoTheme.colorScheme.tertiaryLabel
 
-    fun findSavedUrl(suffix: String, fallback: String): String {
+    fun findSavedUrl(suffix: String, fallbackPath: String): String {
         return sections
             .asSequence()
             .flatMap { (_, _, items) -> items.asSequence() }
             .firstOrNull { (_, url) -> url.endsWith(suffix) }
             ?.url
-            ?: fallback
+            ?: "https://$activeSourceHost$fallbackPath"
     }
 
     LazyColumn(
@@ -281,7 +303,7 @@ private fun MineDashboardPage(
         contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // 1. Clean Full-Width Featured Banner Pager (No awkward squished side pill)
+        // 1. Clean Full-Width Featured Banner Pager
         item(key = "hero_banner_pager") {
             Column(modifier = Modifier.fillMaxWidth()) {
                 HorizontalPager(
@@ -290,11 +312,11 @@ private fun MineDashboardPage(
                     pageSpacing = 12.dp,
                     modifier = Modifier.fillMaxWidth(),
                 ) { page ->
-                    val item = HERO_BANNER_ITEMS[page]
+                    val (indexLabel, kicker, title, subtitle, path, colors, borderColor) = HERO_BANNER_ITEMS[page]
                     val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
                         .absoluteValue
                         .coerceIn(0f, 1f)
-                    val scale = 1f - 0.04f * pageOffset
+                    val scale = 1f - (0.04f * pageOffset)
                     val cardShape = RoundedCornerShape(22.dp)
 
                     Box(
@@ -306,13 +328,13 @@ private fun MineDashboardPage(
                                 scaleY = scale
                             }
                             .clip(cardShape)
-                            .background(Brush.linearGradient(colors = item.colors))
-                            .border(BorderStroke(1.dp, item.borderColor), cardShape)
-                            .clickable { onOpenUrl(item.url) }
+                            .background(Brush.linearGradient(colors = colors))
+                            .border(BorderStroke(1.dp, borderColor), cardShape)
+                            .clickable { onOpenUrl("https://$activeSourceHost$path") }
                             .padding(horizontal = 22.dp, vertical = 18.dp),
                     ) {
                         CupertinoText(
-                            text = item.indexLabel,
+                            text = indexLabel,
                             fontFamily = FontFamily.Serif,
                             fontWeight = FontWeight.Bold,
                             fontSize = 62.sp,
@@ -323,7 +345,7 @@ private fun MineDashboardPage(
 
                         Column(modifier = Modifier.align(Alignment.BottomStart)) {
                             CupertinoText(
-                                text = item.kicker,
+                                text = kicker,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.6.sp,
@@ -332,7 +354,7 @@ private fun MineDashboardPage(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             CupertinoText(
-                                text = item.title,
+                                text = title,
                                 fontSize = 23.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
@@ -340,7 +362,7 @@ private fun MineDashboardPage(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             CupertinoText(
-                                text = item.subtitle,
+                                text = subtitle,
                                 fontSize = 12.sp,
                                 color = Color(0x99FFFFFF),
                                 maxLines = 1,
@@ -379,16 +401,16 @@ private fun MineDashboardPage(
             }
         }
 
-        // 2. Unified "账号与设置" Entry Card (Opens dedicated native Account & Settings sub-page)
+        // 2. Unified "账号与设置" Entry Card
         item(key = "account_settings_entry") {
             val statusText = if (account.isLoggedIn) {
                 if (account.displayName.isNotBlank()) {
                     "已登录 · ${account.displayName}"
                 } else {
-                    "已登录 · 偏好与缓存管理"
+                    "已登录 · $activeSourceHost"
                 }
             } else {
-                "账号信息与偏好设置"
+                "线路 $activeSourceHost · 账号与偏好"
             }
 
             CupertinoSurface(
@@ -476,7 +498,7 @@ private fun MineDashboardPage(
                         titleColor = primaryLabelColor,
                         chevronColor = chevronColor,
                         onClick = {
-                            onOpenUrl(findSavedUrl("/saved", "https://missav.ws/cn/saved"))
+                            onOpenUrl(findSavedUrl("/saved", "/cn/saved"))
                         },
                     )
                     RemindersTileCard(
@@ -488,7 +510,7 @@ private fun MineDashboardPage(
                         titleColor = primaryLabelColor,
                         chevronColor = chevronColor,
                         onClick = {
-                            onOpenUrl(findSavedUrl("/history", "https://missav.ws/cn/history"))
+                            onOpenUrl(findSavedUrl("/history", "/cn/history"))
                         },
                     )
                 }
@@ -505,7 +527,7 @@ private fun MineDashboardPage(
                         titleColor = primaryLabelColor,
                         chevronColor = chevronColor,
                         onClick = {
-                            onOpenUrl(findSavedUrl("/playlists", "https://missav.ws/cn/playlists"))
+                            onOpenUrl(findSavedUrl("/playlists", "/cn/playlists"))
                         },
                     )
                     RemindersTileCard(
@@ -517,12 +539,7 @@ private fun MineDashboardPage(
                         titleColor = primaryLabelColor,
                         chevronColor = chevronColor,
                         onClick = {
-                            onOpenUrl(
-                                findSavedUrl(
-                                    "/saved/actresses",
-                                    "https://missav.ws/cn/saved/actresses",
-                                ),
-                            )
+                            onOpenUrl(findSavedUrl("/saved/actresses", "/cn/saved/actresses"))
                         },
                     )
                 }
@@ -622,14 +639,21 @@ private fun AccountSettingsSubPage(
     palette: AccentPalette,
     onOpenLogin: () -> Unit,
     onLogout: () -> Unit,
+    onSelectSource: (String) -> Unit,
+    onAddCustomSource: (String) -> Unit,
+    onRemoveCustomSource: (String) -> Unit,
     onAdBlockChange: (Boolean) -> Unit,
     onForceChineseChange: (Boolean) -> Unit,
     onAccentThemeChange: (Int) -> Unit,
     onClearCache: () -> Unit,
 ) {
-    var themeMenuExpanded by remember { mutableStateOf(false) }
-    var showClearCacheDialog by remember { mutableStateOf(false) }
-    var showLogoutDialog by remember { mutableStateOf(false) }
+    var sourceMenuExpanded by remember { mutableStateOf(value = false) }
+    var themeMenuExpanded by remember { mutableStateOf(value = false) }
+    var showAddSourceDialog by remember { mutableStateOf(value = false) }
+    var customSourceInput by remember { mutableStateOf(value = "") }
+    var pendingDeleteCustomSource by remember { mutableStateOf<String?>(value = null) }
+    var showClearCacheDialog by remember { mutableStateOf(value = false) }
+    var showLogoutDialog by remember { mutableStateOf(value = false) }
 
     val primaryLabelColor = CupertinoTheme.colorScheme.label
 
@@ -689,6 +713,69 @@ private fun AccountSettingsSubPage(
                                 )
                             },
                             onClick = { showLogoutDialog = true },
+                        )
+                    }
+                }
+            }
+
+            // Multi-Source / Custom Mirror Section
+            item(key = "source_section") {
+                CupertinoSection(
+                    style = SectionStyle.InsetGrouped,
+                    title = { CupertinoText("访问线路") },
+                ) {
+                    SectionDropdownMenu(
+                        onClick = { sourceMenuExpanded = true },
+                        icon = {
+                            CupertinoLinkIcon(
+                                imageVector = CupertinoIcons.Outlined.Wifi,
+                                containerColor = CupertinoColors.systemBlue,
+                            )
+                        },
+                        title = { CupertinoText("当前镜像源") },
+                        selectedLabel = { CupertinoText(prefs.activeSourceHost) },
+                        menu = { padding ->
+                            CupertinoDropdownMenu(
+                                expanded = sourceMenuExpanded,
+                                onDismissRequest = { sourceMenuExpanded = false },
+                                paddingValues = padding,
+                            ) {
+                                prefs.availableSources.forEach { host ->
+                                    MenuPickerAction(
+                                        isSelected = host.equals(prefs.activeSourceHost, ignoreCase = true),
+                                        onClick = {
+                                            sourceMenuExpanded = false
+                                            onSelectSource(host)
+                                        },
+                                        title = { CupertinoText(host) },
+                                    )
+                                }
+                            }
+                        },
+                    )
+                    SectionLink(
+                        icon = {
+                            CupertinoLinkIcon(
+                                imageVector = CupertinoIcons.Outlined.Plus,
+                                containerColor = CupertinoColors.systemIndigo,
+                            )
+                        },
+                        title = { CupertinoText("添加自定义源") },
+                        onClick = {
+                            customSourceInput = ""
+                            showAddSourceDialog = true
+                        },
+                    )
+                    prefs.customSources.forEach { customHost ->
+                        SectionLink(
+                            title = { CupertinoText(customHost) },
+                            caption = {
+                                CupertinoText(
+                                    text = "删除",
+                                    color = CupertinoColors.systemRed,
+                                )
+                            },
+                            onClick = { pendingDeleteCustomSource = customHost },
                         )
                     }
                 }
@@ -785,6 +872,73 @@ private fun AccountSettingsSubPage(
                         title = { CupertinoText("当前版本") },
                         trailingContent = { CupertinoText("v1.0.0") },
                     )
+                }
+            }
+        }
+
+        if (showAddSourceDialog) {
+            CupertinoAlertDialog(
+                onDismissRequest = { showAddSourceDialog = false },
+                title = { CupertinoText("添加自定义源") },
+                message = {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        CupertinoText("输入可用镜像域名（如 missav.xyz 或完整网址）")
+                        Spacer(modifier = Modifier.height(10.dp))
+                        CupertinoTextField(
+                            value = customSourceInput,
+                            onValueChange = { customSourceInput = it },
+                            placeholder = { CupertinoText("例如 missav.ai") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(CupertinoTheme.colorScheme.tertiarySystemGroupedBackground)
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                        )
+                    }
+                },
+            ) {
+                action(
+                    onClick = { showAddSourceDialog = false },
+                    style = AlertActionStyle.Cancel,
+                ) {
+                    CupertinoText("取消")
+                }
+                action(
+                    onClick = {
+                        val trimmed = customSourceInput.trim()
+                        if (trimmed.isNotEmpty()) {
+                            showAddSourceDialog = false
+                            onAddCustomSource(trimmed)
+                        }
+                    },
+                    style = AlertActionStyle.Default,
+                ) {
+                    CupertinoText("添加并切换")
+                }
+            }
+        }
+
+        pendingDeleteCustomSource?.let { hostToDelete ->
+            CupertinoAlertDialog(
+                onDismissRequest = { pendingDeleteCustomSource = null },
+                title = { CupertinoText("删除自定义源") },
+                message = { CupertinoText("确定删除自定义线路 $hostToDelete 吗？") },
+            ) {
+                action(
+                    onClick = { pendingDeleteCustomSource = null },
+                    style = AlertActionStyle.Cancel,
+                ) {
+                    CupertinoText("取消")
+                }
+                action(
+                    onClick = {
+                        pendingDeleteCustomSource = null
+                        onRemoveCustomSource(hostToDelete)
+                    },
+                    style = AlertActionStyle.Destructive,
+                ) {
+                    CupertinoText("删除")
                 }
             }
         }

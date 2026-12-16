@@ -90,8 +90,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val HOME_URL = "https://missav.ws/cn"
-        private const val INTERNAL_HOST = "missav.ws"
+        private const val DEFAULT_HOST = "missav.ws"
 
         private val CHINESE_HEADERS = mapOf(
             "Accept-Language" to "zh-CN,zh;q=0.9",
@@ -115,80 +114,83 @@ class MainActivity : AppCompatActivity() {
             "/fonts/",
         )
 
-        private val DEFAULT_MENU_SECTIONS = listOf(
-            MineMenuSection(
-                key = "saved",
-                title = "个人",
-                items = listOf(
-                    MineMenuItem("影片收藏", "https://missav.ws/cn/saved"),
-                    MineMenuItem("播放列表", "https://missav.ws/cn/playlists"),
-                    MineMenuItem("女优收藏", "https://missav.ws/cn/saved/actresses"),
-                    MineMenuItem("观看历史", "https://missav.ws/cn/history"),
-                    MineMenuItem("升级 VIP", "https://missav.ws/cn/vip"),
+        private fun buildDefaultMenuSections(host: String): List<MineMenuSection> {
+            val base = "https://$host"
+            return listOf(
+                MineMenuSection(
+                    key = "saved",
+                    title = "个人",
+                    items = listOf(
+                        MineMenuItem("影片收藏", "$base/cn/saved"),
+                        MineMenuItem("播放列表", "$base/cn/playlists"),
+                        MineMenuItem("女优收藏", "$base/cn/saved/actresses"),
+                        MineMenuItem("观看历史", "$base/cn/history"),
+                        MineMenuItem("升级 VIP", "$base/cn/vip"),
+                    ),
                 ),
-            ),
-            MineMenuSection(
-                key = "jav",
-                title = "精选",
-                items = listOf(
-                    MineMenuItem("最近更新", "https://missav.ws/cn/new"),
-                    MineMenuItem("新作上市", "https://missav.ws/cn/release"),
-                    MineMenuItem("中文字幕", "https://missav.ws/cn/chinese-subtitle"),
-                    MineMenuItem("无码流出", "https://missav.ws/cn/uncensored-leak"),
-                    MineMenuItem("今日热门", "https://missav.ws/cn/today-hot"),
-                    MineMenuItem("本周热门", "https://missav.ws/cn/weekly-hot"),
-                    MineMenuItem("本月热门", "https://missav.ws/cn/monthly-hot"),
-                    MineMenuItem("女优一览", "https://missav.ws/cn/actresses"),
-                    MineMenuItem("女优排行榜", "https://missav.ws/cn/actresses/ranking"),
-                    MineMenuItem("类型", "https://missav.ws/cn/genres"),
-                    MineMenuItem("发行商", "https://missav.ws/cn/makers"),
-                    MineMenuItem("VR", "https://missav.ws/cn/genres/VR"),
+                MineMenuSection(
+                    key = "jav",
+                    title = "精选",
+                    items = listOf(
+                        MineMenuItem("最近更新", "$base/cn/new"),
+                        MineMenuItem("新作上市", "$base/cn/release"),
+                        MineMenuItem("中文字幕", "$base/cn/chinese-subtitle"),
+                        MineMenuItem("无码流出", "$base/cn/uncensored-leak"),
+                        MineMenuItem("今日热门", "$base/cn/today-hot"),
+                        MineMenuItem("本周热门", "$base/cn/weekly-hot"),
+                        MineMenuItem("本月热门", "$base/cn/monthly-hot"),
+                        MineMenuItem("女优一览", "$base/cn/actresses"),
+                        MineMenuItem("女优排行榜", "$base/cn/actresses/ranking"),
+                        MineMenuItem("类型", "$base/cn/genres"),
+                        MineMenuItem("发行商", "$base/cn/makers"),
+                        MineMenuItem("VR", "$base/cn/genres/VR"),
+                    ),
                 ),
-            ),
-            MineMenuSection(
-                key = "amateur",
-                title = "素人",
-                items = listOf(
-                    MineMenuItem("SIRO", "https://missav.ws/cn/siro"),
-                    MineMenuItem("LUXU", "https://missav.ws/cn/luxu"),
-                    MineMenuItem("GANA", "https://missav.ws/cn/gana"),
-                    MineMenuItem("PRESTIGE PREMIUM", "https://missav.ws/cn/maan"),
-                    MineMenuItem("S-CUTE", "https://missav.ws/cn/scute"),
-                    MineMenuItem("ARA", "https://missav.ws/cn/ara"),
+                MineMenuSection(
+                    key = "amateur",
+                    title = "素人",
+                    items = listOf(
+                        MineMenuItem("SIRO", "$base/cn/siro"),
+                        MineMenuItem("LUXU", "$base/cn/luxu"),
+                        MineMenuItem("GANA", "$base/cn/gana"),
+                        MineMenuItem("PRESTIGE PREMIUM", "$base/cn/maan"),
+                        MineMenuItem("S-CUTE", "$base/cn/scute"),
+                        MineMenuItem("ARA", "$base/cn/ara"),
+                    ),
                 ),
-            ),
-            MineMenuSection(
-                key = "uncensored",
-                title = "无码",
-                items = listOf(
-                    MineMenuItem("无码流出", "https://missav.ws/cn/uncensored-leak"),
-                    MineMenuItem("FC2", "https://missav.ws/cn/fc2"),
-                    MineMenuItem("HEYZO", "https://missav.ws/cn/heyzo"),
-                    MineMenuItem("东京热", "https://missav.ws/cn/tokyohot"),
-                    MineMenuItem("一本道", "https://missav.ws/cn/1pondo"),
-                    MineMenuItem("加勒比", "https://missav.ws/cn/caribbeancom"),
-                    MineMenuItem("加勒比 PPV", "https://missav.ws/cn/caribbeancompr"),
-                    MineMenuItem("天然むすめ", "https://missav.ws/cn/10musume"),
-                    MineMenuItem("Pacopacomama", "https://missav.ws/cn/pacopacomama"),
-                    MineMenuItem("Gachinco", "https://missav.ws/cn/gachinco"),
-                    MineMenuItem("XXX-AV", "https://missav.ws/cn/xxxav"),
-                    MineMenuItem("人妻斩", "https://missav.ws/cn/marriedslash"),
-                    MineMenuItem("H4610", "https://missav.ws/cn/naughty4610"),
-                    MineMenuItem("H0930", "https://missav.ws/cn/naughty0930"),
+                MineMenuSection(
+                    key = "uncensored",
+                    title = "无码",
+                    items = listOf(
+                        MineMenuItem("无码流出", "$base/cn/uncensored-leak"),
+                        MineMenuItem("FC2", "$base/cn/fc2"),
+                        MineMenuItem("HEYZO", "$base/cn/heyzo"),
+                        MineMenuItem("东京热", "$base/cn/tokyohot"),
+                        MineMenuItem("一本道", "$base/cn/1pondo"),
+                        MineMenuItem("加勒比", "$base/cn/caribbeancom"),
+                        MineMenuItem("加勒比 PPV", "$base/cn/caribbeancompr"),
+                        MineMenuItem("天然むすめ", "$base/cn/10musume"),
+                        MineMenuItem("Pacopacomama", "$base/cn/pacopacomama"),
+                        MineMenuItem("Gachinco", "$base/cn/gachinco"),
+                        MineMenuItem("XXX-AV", "$base/cn/xxxav"),
+                        MineMenuItem("人妻斩", "$base/cn/marriedslash"),
+                        MineMenuItem("H4610", "$base/cn/naughty4610"),
+                        MineMenuItem("H0930", "$base/cn/naughty0930"),
+                    ),
                 ),
-            ),
-            MineMenuSection(
-                key = "madou",
-                title = "亚洲",
-                items = listOf(
-                    MineMenuItem("麻豆传媒", "https://missav.ws/cn/madou"),
-                    MineMenuItem("TWAV", "https://missav.ws/cn/twav"),
-                    MineMenuItem("Furuke", "https://missav.ws/cn/furuke"),
-                    MineMenuItem("韩国直播", "https://missav.ws/cn/klive"),
-                    MineMenuItem("中文直播", "https://missav.ws/cn/clive"),
+                MineMenuSection(
+                    key = "madou",
+                    title = "亚洲",
+                    items = listOf(
+                        MineMenuItem("麻豆传媒", "$base/cn/madou"),
+                        MineMenuItem("TWAV", "$base/cn/twav"),
+                        MineMenuItem("Furuke", "$base/cn/furuke"),
+                        MineMenuItem("韩国直播", "$base/cn/klive"),
+                        MineMenuItem("中文直播", "$base/cn/clive"),
+                    ),
                 ),
-            ),
-        )
+            )
+        }
 
         private val BLOCKED_HOST_KEYWORDS = listOf(
             "doubleclick.net",
@@ -281,7 +283,7 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
-    private var menuSectionsState by mutableStateOf(DEFAULT_MENU_SECTIONS)
+    private var menuSectionsState by mutableStateOf(buildDefaultMenuSections(DEFAULT_HOST))
     private var mineAccountState by mutableStateOf(MineAccountState())
     private var minePrefsState by mutableStateOf(MinePreferencesState())
     private var isAccountSettingsOpen by mutableStateOf(false)
@@ -388,7 +390,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState != null) {
             browsePane.webView.restoreState(savedInstanceState)
         } else {
-            loadChineseUrl(browsePane, HOME_URL)
+            loadChineseUrl(browsePane, currentHomeUrl())
         }
     }
 
@@ -425,13 +427,53 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun currentHomeUrl(): String = "https://${minePrefsState.activeSourceHost}/cn"
+
+    private fun normalizeSourceHost(raw: String): String? {
+        val trimmed = raw.trim().lowercase()
+        if (trimmed.isEmpty()) return null
+        val withScheme = if (trimmed.contains("://")) trimmed else "https://$trimmed"
+        val host = runCatching { withScheme.toUri().host }.getOrNull()?.lowercase()?.trim().orEmpty()
+        if (host.isEmpty() || !host.contains(".")) return null
+        if (host.startsWith(".") || host.endsWith(".") || host.startsWith("-") || host.endsWith("-")) return null
+        if (!host.matches(Regex("^[a-z0-9.-]+$"))) return null
+        return host
+    }
+
     private fun loadMinePreferences() {
         val sp = getSharedPreferences("miss_prefs", MODE_PRIVATE)
+        val rawCustomJson = sp.getString("custom_source_hosts", "[]").orEmpty()
+        val parsedCustom = mutableListOf<String>()
+        try {
+            val arr = JSONArray(rawCustomJson)
+            for (i in 0 until arr.length()) {
+                val h = normalizeSourceHost(arr.optString(i)) ?: continue
+                if (h !in DEFAULT_SOURCE_HOSTS && h !in parsedCustom) {
+                    parsedCustom.add(h)
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        val savedHost = normalizeSourceHost(sp.getString("active_source_host", DEFAULT_HOST).orEmpty())
+            ?: DEFAULT_HOST
+        val customSources = if (savedHost !in DEFAULT_SOURCE_HOSTS && savedHost !in parsedCustom) {
+            parsedCustom + savedHost
+        } else {
+            parsedCustom.toList()
+        }
+        val availableSources = (DEFAULT_SOURCE_HOSTS + customSources).distinct()
+
         minePrefsState = MinePreferencesState(
             adBlockEnabled = sp.getBoolean("ad_block_enabled", true),
             forceChineseEnabled = sp.getBoolean("force_chinese_enabled", true),
             accentThemeIndex = sp.getInt("accent_theme_index", 0),
+            activeSourceHost = savedHost,
+            availableSources = availableSources,
+            customSources = customSources,
         )
+        menuSectionsState = buildDefaultMenuSections(savedHost)
+
         val hasRememberCookie = hasRememberLoginCookie()
         val savedName = sp.getString("account_display_name", "").orEmpty()
         if (hasRememberCookie) {
@@ -440,18 +482,109 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hasRememberLoginCookie(): Boolean {
-        val cookies = CookieManager.getInstance().getCookie("https://missav.ws").orEmpty()
+        val cookies = CookieManager.getInstance()
+            .getCookie("https://${minePrefsState.activeSourceHost}")
+            .orEmpty()
         return cookies.contains("remember_web_", ignoreCase = true)
     }
 
     private fun updateMinePreferences(transform: (MinePreferencesState) -> MinePreferencesState) {
         val updated = transform(minePrefsState)
         minePrefsState = updated
+        val customArray = JSONArray()
+        updated.customSources.forEach { customArray.put(it) }
         getSharedPreferences("miss_prefs", MODE_PRIVATE).edit {
             putBoolean("ad_block_enabled", updated.adBlockEnabled)
             putBoolean("force_chinese_enabled", updated.forceChineseEnabled)
             putInt("accent_theme_index", updated.accentThemeIndex)
+            putString("active_source_host", updated.activeSourceHost)
+            putString("custom_source_hosts", customArray.toString())
         }
+    }
+
+    private fun applyActiveSourceSwitch(newHost: String) {
+        menuSectionsState = buildDefaultMenuSections(newHost)
+        val hasCookie = hasRememberLoginCookie()
+        val savedName = getSharedPreferences("miss_prefs", MODE_PRIVATE)
+            .getString("account_display_name", "")
+            .orEmpty()
+        mineAccountState = if (hasCookie) {
+            MineAccountState(isLoggedIn = true, displayName = savedName)
+        } else {
+            MineAccountState(isLoggedIn = false, displayName = "")
+        }
+
+        browsePane.lastFailedUrl = null
+        browsePane.errorView.isVisible = false
+        browsePane.pendingClearHistory = true
+        loadChineseUrl(browsePane, currentHomeUrl())
+
+        if (mineDetailContainer.isVisible) {
+            closeMineDetail()
+        }
+    }
+
+    private fun selectSourceHost(host: String) {
+        val normalized = normalizeSourceHost(host) ?: return
+        if (normalized == minePrefsState.activeSourceHost) return
+        updateMinePreferences { prefs ->
+            val updatedCustom = if (normalized !in DEFAULT_SOURCE_HOSTS && normalized !in prefs.customSources) {
+                prefs.customSources + normalized
+            } else {
+                prefs.customSources
+            }
+            prefs.copy(
+                activeSourceHost = normalized,
+                customSources = updatedCustom,
+                availableSources = (DEFAULT_SOURCE_HOSTS + updatedCustom).distinct(),
+            )
+        }
+        applyActiveSourceSwitch(normalized)
+        Toast.makeText(this, "已切换线路：$normalized", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun addCustomSourceHost(raw: String) {
+        val normalized = normalizeSourceHost(raw)
+        if (normalized == null) {
+            Toast.makeText(this, "域名格式无效，请输入如 missav.ai", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (normalized in minePrefsState.availableSources) {
+            if (normalized != minePrefsState.activeSourceHost) {
+                selectSourceHost(normalized)
+            } else {
+                Toast.makeText(this, "当前已在使用该线路：$normalized", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        updateMinePreferences { prefs ->
+            val updatedCustom = prefs.customSources + normalized
+            prefs.copy(
+                activeSourceHost = normalized,
+                customSources = updatedCustom,
+                availableSources = (DEFAULT_SOURCE_HOSTS + updatedCustom).distinct(),
+            )
+        }
+        applyActiveSourceSwitch(normalized)
+        Toast.makeText(this, "已添加并切换线路：$normalized", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun removeCustomSourceHost(host: String) {
+        if (host in DEFAULT_SOURCE_HOSTS) return
+        val wasActive = minePrefsState.activeSourceHost == host
+        updateMinePreferences { prefs ->
+            val updatedCustom = prefs.customSources.filterNot { it == host }
+            val nextActive = if (prefs.activeSourceHost == host) DEFAULT_HOST else prefs.activeSourceHost
+            prefs.copy(
+                activeSourceHost = nextActive,
+                customSources = updatedCustom,
+                availableSources = (DEFAULT_SOURCE_HOSTS + updatedCustom).distinct(),
+            )
+        }
+        if (wasActive) {
+            applyActiveSourceSwitch(minePrefsState.activeSourceHost)
+        }
+        Toast.makeText(this, "已删除自定义源：$host", Toast.LENGTH_SHORT).show()
     }
 
     private fun setupMineComposePage() {
@@ -468,6 +601,9 @@ class MainActivity : AppCompatActivity() {
                 onOpenUrl = { url -> openInMine(url) },
                 onOpenLogin = { openLoginInMine() },
                 onLogout = { logoutAccount() },
+                onSelectSource = { host -> selectSourceHost(host) },
+                onAddCustomSource = { raw -> addCustomSourceHost(raw) },
+                onRemoveCustomSource = { host -> removeCustomSourceHost(host) },
                 onAdBlockChange = { enabled ->
                     updateMinePreferences { it.copy(adBlockEnabled = enabled) }
                 },
@@ -1181,7 +1317,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             query
         }
-        val base = "https://missav.ws/cn/search/${Uri.encode(searchTerm)}"
+        val base = "https://${minePrefsState.activeSourceHost}/cn/search/${Uri.encode(searchTerm)}"
         val targetUrl = if (scope.filterParam.isNotEmpty()) {
             "$base?filters=${scope.filterParam}"
         } else {
@@ -1235,7 +1371,7 @@ class MainActivity : AppCompatActivity() {
     private fun openLoginInMine() {
         pendingTriggerLoginModal = true
         awaitingLoginCompletion = true
-        openInMine(HOME_URL)
+        openInMine(currentHomeUrl())
         startLoginCompletionWatcher()
     }
 
@@ -1645,7 +1781,7 @@ class MainActivity : AppCompatActivity() {
     private fun reloadPane(pane: WebPane) {
         val targetUrl = pane.lastFailedUrl
             ?: pane.webView.url?.takeIf { it != "about:blank" }
-            ?: HOME_URL
+            ?: currentHomeUrl()
         pane.errorView.isVisible = false
         loadChineseUrl(pane, targetUrl)
     }
@@ -1719,7 +1855,8 @@ class MainActivity : AppCompatActivity() {
     private fun isInternalHost(host: String?): Boolean {
         if (host.isNullOrBlank()) return false
         val h = host.lowercase()
-        return (h == INTERNAL_HOST) || h.endsWith(".$INTERNAL_HOST")
+        val allowed = (minePrefsState.availableSources + minePrefsState.activeSourceHost).distinct()
+        return allowed.any { target -> (h == target) || h.endsWith(".$target") }
     }
 
     private fun isChallengeHost(host: String?): Boolean {
@@ -1760,9 +1897,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun injectAdBlocker(webView: WebView) {
+        val internalHostsJson = JSONArray(
+            (minePrefsState.availableSources + minePrefsState.activeSourceHost).distinct(),
+        ).toString()
         val js = """
             (function() {
               try {
+                const __internalHosts = $internalHostsJson;
                 function isChallengePage() {
                   try {
                     const host = (window.location.hostname || '').toLowerCase();
@@ -1829,7 +1970,11 @@ class MainActivity : AppCompatActivity() {
                       let cur = trigger.parentElement;
                       while (cur && cur !== document.body && cur !== document.documentElement) {
                         const cls = typeof cur.className === 'string' ? cur.className : '';
-                        if (cls.includes('justify-between') && cur.querySelector('a[href*="missav.ws"]')) {
+                        const hasSiteLink = Array.from(cur.querySelectorAll('a[href]')).some(a => {
+                          const href = (a.getAttribute('href') || '').toLowerCase();
+                          return href === '/' || href.startsWith('/cn') || __internalHosts.some(ih => href.includes(ih));
+                        });
+                        if (cls.includes('justify-between') && hasSiteLink) {
                           const parent = cur.parentElement;
                           bar = (parent && parent !== document.body && parent.offsetHeight > 0 && parent.offsetHeight < 180)
                             ? parent
@@ -1913,7 +2058,9 @@ class MainActivity : AppCompatActivity() {
                     if (!url || url.startsWith('/') || url.startsWith('#') || url.startsWith('javascript:') || url.startsWith('about:')) return true;
                     const u = new URL(url, window.location.href);
                     const h = (u.hostname || '').toLowerCase();
-                    return h === 'missav.ws' || h.endsWith('.missav.ws');
+                    const curHost = (window.location.hostname || '').toLowerCase();
+                    if (curHost && (h === curHost || h.endsWith('.' + curHost))) return true;
+                    return __internalHosts.some(ih => h === ih || h.endsWith('.' + ih));
                   } catch (e) { return true; }
                 }
 
