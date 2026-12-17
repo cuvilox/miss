@@ -56,7 +56,7 @@
 - **多镜像源切换 & 自定义源管理**：内置 5 个常用镜像源（`missav.ws` / `missav.ai` / `missav.live` / `missav.com` / `missav123.com`），可在「我的 → 账号与设置 → 访问线路」一键切换，也支持手动添加或删除自定义镜像域名，无需重新打包。
 - **默认锁定简体中文（`/cn`）**：无论代理节点位于何地，自动重定向至简体中文路径并附带中文请求头，亦可在设置中随时关闭。
 - **广告与冗余元素净化**：拦截第三方广告域名、底部悬浮广告、非用户主动点击跳转，并自动清理网页冗余顶栏、页脚、推广文字块与回到顶部按钮；遇到 Cloudflare 安全验证页时自动完整放行，不破坏校验流程。
-- **持久登录与全屏播放**：持久化 Cookie 与 DOM Storage、自动同步登录态并在登录成功后自动关闭登录浮层；支持沉浸式全屏横屏播放（自动常亮）与下载管理。
+- **原生播放器手势 & 持久登录**：全屏横屏支持左右滑动快进/快退（带时间浮窗）、长按 2.0× 倍速播放、双击直接暂停/继续（不退小屏）、单击切换控制栏，退出全屏无缝续播不暂停；小屏点击呼出/再点隐藏控制栏；持久化 Cookie 与 DOM Storage、自动同步登录态与下载管理。
 
 ---
 
@@ -123,8 +123,9 @@ git push origin v1.0.1
 ```text
 app/src/main/
 ├── java/com/miss/app/
-│   ├── MainActivity.kt          # 双 WebView 管理、毛玻璃三态导航、原地搜索、多源切换与页面净化
-│   └── MineMiuixScreen.kt       # Compose Cupertino「我的」主仪表盘与「账号与设置」页面
+│   ├── MainActivity.kt               # 双 WebView 管理、毛玻璃三态导航、原地搜索、多源切换与页面净化
+│   ├── FullscreenPlayerContainer.kt  # 横屏全屏原生手势控制（滑动快进、长按 2x 倍速、双击暂停）
+│   └── MineMiuixScreen.kt            # Compose Cupertino「我的」主仪表盘与「账号与设置」页面
 ├── res/
 │   ├── layout/activity_main.xml # 主容器与底部三态 BlurView 胶囊布局
 │   ├── drawable/                # 矢量图标、毛玻璃边框与胶囊背景

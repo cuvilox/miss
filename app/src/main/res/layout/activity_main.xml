@@ -395,11 +395,14 @@
         </eightbitlab.com.blurview.BlurView>
     </FrameLayout>
 
-    <FrameLayout
+    <com.miss.app.FullscreenPlayerContainer
         android:id="@+id/fullscreenContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@android:color/black"
+        android:clickable="true"
+        android:elevation="24dp"
+        android:focusable="true"
         android:visibility="gone" />
 
 </FrameLayout>

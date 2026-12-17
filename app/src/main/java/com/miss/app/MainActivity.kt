@@ -273,7 +273,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDockBack: LinearLayout
     private lateinit var dockReturnTitle: TextView
     private lateinit var btnDockSearch: ImageButton
-    private lateinit var fullscreenContainer: FrameLayout
+    private lateinit var fullscreenContainer: FullscreenPlayerContainer
 
     private lateinit var browsePane: WebPane
     private lateinit var minePane: WebPane
@@ -283,6 +283,7 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+    private var fullscreenPane: WebPane? = null
     private var menuSectionsState by mutableStateOf(buildDefaultMenuSections(DEFAULT_HOST))
     private var mineAccountState by mutableStateOf(MineAccountState())
     private var minePrefsState by mutableStateOf(MinePreferencesState())
@@ -378,6 +379,7 @@ class MainActivity : AppCompatActivity() {
         configureWebPane(minePane)
         setupMineComposePage()
         setupFloatingBlurDock()
+        setupFullscreenGestures()
         setupBackHandler()
 
         findViewById<Button>(R.id.retryButton).setOnClickListener {
@@ -422,7 +424,7 @@ class MainActivity : AppCompatActivity() {
                     systemBars.bottom + dockBaseMarginBottom
                 }
             }
-            floatingDockBlur.isVisible = !imeVisible || isDockInSearchMode
+            floatingDockBlur.isVisible = (customView == null) && (!imeVisible || isDockInSearchMode)
             insets
         }
     }
@@ -716,6 +718,7 @@ class MainActivity : AppCompatActivity() {
                     pane.errorView.isVisible = false
                     if (!isChallengeUrl(url)) {
                         injectAdBlocker(webView)
+                        injectPlayerEnhancements(webView)
                         syncAccountFromPage(webView)
                         if ((pane === minePane) && pendingTriggerLoginModal) {
                             pendingTriggerLoginModal = false
@@ -730,6 +733,9 @@ class MainActivity : AppCompatActivity() {
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
+                if (!isChallengeUrl(url)) {
+                    injectPlayerEnhancements(webView)
+                }
                 pane.onHistoryChanged?.invoke()
             }
 
@@ -799,9 +805,10 @@ class MainActivity : AppCompatActivity() {
                 }
                 customView = view
                 customViewCallback = callback
+                fullscreenPane = pane
                 fullscreenContainer.isVisible = true
-                fullscreenContainer.addView(view)
-                mainContent.isVisible = false
+                fullscreenContainer.setFullscreenVideoView(view)
+                floatingDockBlur.isVisible = false
                 pane.swipeRefresh.isEnabled = false
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -874,7 +881,7 @@ class MainActivity : AppCompatActivity() {
             when {
                 isMineTabActive && mineDetailContainer.isVisible -> navigateBackInMineDetail()
                 isMineTabActive && isAccountSettingsOpen -> closeAccountSettings()
-                !isMineTabActive && hasRealBrowseBackHistory() -> browsePane.webView.goBack()
+                !isMineTabActive && hasRealBrowseBackHistory() -> navigateBackInBrowse()
             }
         }
         btnDockSearch.setOnClickListener {
@@ -1326,6 +1333,43 @@ class MainActivity : AppCompatActivity() {
         loadChineseUrl(minePane, targetUrl)
     }
 
+    private fun normalizedRoutePath(url: String?): String {
+        if (url.isNullOrBlank() || (url == "about:blank")) return ""
+        val rawPath = url.toUri().encodedPath.orEmpty().lowercase()
+        val withoutMirrorPrefix = rawPath.replace(Regex("^/dm\\d+(?=/|$)"), "")
+        return withoutMirrorPrefix.trimEnd('/')
+    }
+
+    /**
+     * Walks back through WebView history skipping consecutive entries that share the same route path
+     * (e.g. ?filters=individual, ?sort=..., ?page=2 on the same category/list page).
+     * Returns a negative offset suitable for goBackOrForward(), or 0 if no earlier distinct route exists.
+     */
+    private fun findDistinctPreviousRouteSteps(webView: WebView): Int {
+        val history = webView.copyBackForwardList()
+        val currentIdx = history.currentIndex
+        if (currentIdx <= 0) return 0
+        val currentPath = normalizedRoutePath(history.getItemAtIndex(currentIdx)?.url ?: webView.url)
+        for (i in (currentIdx - 1) downTo 0) {
+            val candidateUrl = history.getItemAtIndex(i)?.url.orEmpty()
+            if (candidateUrl.isBlank() || (candidateUrl == "about:blank")) continue
+            val candidatePath = normalizedRoutePath(candidateUrl)
+            if (candidatePath != currentPath) {
+                return i - currentIdx
+            }
+        }
+        return 0
+    }
+
+    private fun navigateBackInBrowse() {
+        val steps = findDistinctPreviousRouteSteps(browsePane.webView)
+        if ((steps < 0) && browsePane.webView.canGoBackOrForward(steps)) {
+            browsePane.webView.goBackOrForward(steps)
+        } else if (browsePane.webView.canGoBack()) {
+            browsePane.webView.goBack()
+        }
+    }
+
     private fun navigateBackInMineDetail() {
         if (isDockInSearchMode) {
             closeInlineModuleSearch(hideKeyboard = true)
@@ -1348,11 +1392,16 @@ class MainActivity : AppCompatActivity() {
                 return
             }
         }
+        // 3. Skip same-path filter/sort/pagination entries (e.g. ?filters=individual) so Back returns
+        //    directly to「我的」from a filtered module list, while video -> list still steps back naturally.
         if (hasRealMineBackHistory()) {
-            minePane.webView.goBack()
-        } else {
-            closeMineDetail()
+            val steps = findDistinctPreviousRouteSteps(minePane.webView)
+            if ((steps < 0) && minePane.webView.canGoBackOrForward(steps)) {
+                minePane.webView.goBackOrForward(steps)
+                return
+            }
         }
+        closeMineDetail()
     }
 
     private fun openAccountSettings() {
@@ -1815,7 +1864,7 @@ class MainActivity : AppCompatActivity() {
                             showMineTab(show = false, animate = true)
                         }
                         browsePane.webView.canGoBack() -> {
-                            browsePane.webView.goBack()
+                            navigateBackInBrowse()
                         }
                         else -> {
                             val now = System.currentTimeMillis()
@@ -1837,19 +1886,106 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun setupFullscreenGestures() {
+        fullscreenContainer.listener = object : FullscreenPlayerContainer.Listener {
+            override fun onRequestVideoSnapshot(
+                callback: (currentTime: Double, duration: Double, paused: Boolean, menuOpen: Boolean) -> Unit,
+            ) {
+                val webView = fullscreenPane?.webView ?: return
+                webView.evaluateJavascript("window.__missGetVideoSnapshot && window.__missGetVideoSnapshot()") { raw ->
+                    try {
+                        val unwrapped = JSONTokener(raw ?: "null").nextValue() as? String ?: return@evaluateJavascript
+                        val obj = org.json.JSONObject(unwrapped)
+                        callback(
+                            obj.optDouble("t", 0.0),
+                            obj.optDouble("d", 0.0),
+                            obj.optBoolean("p", false),
+                            obj.optBoolean("m", false),
+                        )
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+
+            override fun onSingleTap() {
+                fullscreenPane?.webView?.evaluateJavascript(
+                    "window.__missToggleControls && window.__missToggleControls()",
+                    null,
+                )
+            }
+
+            override fun onDoubleTap() {
+                fullscreenPane?.webView?.evaluateJavascript(
+                    "window.__missTogglePlayPause && window.__missTogglePlayPause()",
+                ) { raw ->
+                    val state = raw.orEmpty().trim('"')
+                    when (state) {
+                        "paused" -> fullscreenContainer.showTransientCenterHud("⏸ 已暂停")
+                        "playing" -> fullscreenContainer.showTransientCenterHud("▶ 继续播放")
+                    }
+                }
+            }
+
+            override fun onSeekCommit(targetSeconds: Double) {
+                val safeTarget = targetSeconds.coerceAtLeast(0.0)
+                fullscreenPane?.webView?.evaluateJavascript(
+                    "window.__missSeekTo && window.__missSeekTo($safeTarget)",
+                    null,
+                )
+            }
+
+            override fun onSpeedBoostStart(rate: Float) {
+                fullscreenPane?.webView?.evaluateJavascript(
+                    "window.__missStartSpeedBoost && window.__missStartSpeedBoost($rate)",
+                    null,
+                )
+            }
+
+            override fun onSpeedBoostEnd() {
+                fullscreenPane?.webView?.evaluateJavascript(
+                    "window.__missStopSpeedBoost && window.__missStopSpeedBoost()",
+                    null,
+                )
+            }
+
+            override fun onControlsTouched() {
+                fullscreenPane?.webView?.evaluateJavascript(
+                    "window.__missIsPlayerMenuOpen && window.__missIsPlayerMenuOpen()",
+                ) { raw ->
+                    fullscreenContainer.isPlayerMenuOpen = (raw == "true")
+                }
+            }
+        }
+    }
+
     private fun hideCustomView() {
-        val view = customView ?: return
-        fullscreenContainer.removeView(view)
+        if (customView == null) return
+        val activePane = fullscreenPane
+        activePane?.webView?.evaluateJavascript(
+            "window.__missPrepareExitFullscreen && window.__missPrepareExitFullscreen()",
+            null,
+        )
+        fullscreenContainer.clearFullscreenVideoView()
         fullscreenContainer.isVisible = false
         customView = null
         customViewCallback?.onCustomViewHidden()
         customViewCallback = null
+        fullscreenPane = null
         mainContent.isVisible = true
+        floatingDockBlur.isVisible = true
         browsePane.swipeRefresh.isEnabled = browsePane.webView.scrollY == 0
         minePane.swipeRefresh.isEnabled = minePane.webView.scrollY == 0
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         exitFullscreen()
+
+        // Ensure returning to small-screen never unexpectedly pauses an actively playing video
+        activePane?.webView?.let { wv ->
+            val resumeJs = "window.__missResumeAfterExitFullscreen && window.__missResumeAfterExitFullscreen()"
+            mainHandler.postDelayed({ wv.evaluateJavascript(resumeJs, null) }, 100L)
+            mainHandler.postDelayed({ wv.evaluateJavascript(resumeJs, null) }, 280L)
+            mainHandler.postDelayed({ wv.evaluateJavascript(resumeJs, null) }, 560L)
+        }
     }
 
     private fun isInternalHost(host: String?): Boolean {
@@ -2288,6 +2424,418 @@ class MainActivity : AppCompatActivity() {
                   });
                   obs.observe(document.documentElement || document.body, { childList: true, subtree: true });
                 }
+              } catch (e) {}
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js, null)
+    }
+
+    private fun injectPlayerEnhancements(webView: WebView) {
+        val js = """
+            (function() {
+              try {
+                if (window.__missPlayerEnhancerInstalled) {
+                  if (window.__missBindPlayers) window.__missBindPlayers();
+                  return;
+                }
+                window.__missPlayerEnhancerInstalled = true;
+
+                const styleId = '__miss_player_style__';
+                if (!document.getElementById(styleId) && document.documentElement) {
+                  const style = document.createElement('style');
+                  style.id = styleId;
+                  style.textContent = `
+                    .plyr.__miss_controls_hidden .plyr__controls,
+                    .plyr.__miss_controls_hidden .plyr__control--overlaid {
+                      opacity: 0 !important;
+                      pointer-events: none !important;
+                      visibility: hidden !important;
+                      transform: translateY(100%) !important;
+                      transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease !important;
+                    }
+                    .plyr.__miss_controls_shown .plyr__controls {
+                      opacity: 1 !important;
+                      pointer-events: auto !important;
+                      visibility: visible !important;
+                      transform: none !important;
+                      transition: opacity 0.18s ease, transform 0.18s ease !important;
+                    }
+                  `;
+                  document.documentElement.appendChild(style);
+                }
+
+                window.__missIntentionalPause = false;
+                window.__missLastPlayingAt = 0;
+                window.__missShouldResumeAfterExit = false;
+
+                function isFullscreenNow() {
+                  return !!(document.fullscreenElement || document.webkitFullscreenElement);
+                }
+
+                function findActiveVideo() {
+                  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+                  if (fsEl) {
+                    if (fsEl.tagName === 'VIDEO') return fsEl;
+                    const fsVideo = fsEl.querySelector('video');
+                    if (fsVideo) return fsVideo;
+                  }
+                  const preferred = document.querySelector('.plyr video, .video-js video, [data-plyr] video, #player video');
+                  if (preferred) return preferred;
+                  const videos = Array.from(document.querySelectorAll('video')).filter(v => {
+                    const id = (v.id || '').toLowerCase();
+                    return !id.startsWith('preview');
+                  });
+                  if (videos.length === 0) return null;
+                  videos.sort((a, b) => ((b.offsetWidth || 0) * (b.offsetHeight || 0)) - ((a.offsetWidth || 0) * (a.offsetHeight || 0)));
+                  return videos[0];
+                }
+
+                function findPlayerRoot(video) {
+                  if (!video) return null;
+                  return video.closest('.plyr') || video.closest('.video-js') || video.closest('[data-plyr]') || video.parentElement;
+                }
+
+                function isPlayerMenuOpen() {
+                  const menus = Array.from(document.querySelectorAll('.plyr__menu__container'));
+                  return menus.some(m => {
+                    if (m.hidden || m.getAttribute('hidden') !== null) return false;
+                    const s = window.getComputedStyle(m);
+                    return s && s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.opacity || '1') > 0.1 && m.offsetHeight > 0;
+                  });
+                }
+
+                function isControlsVisible(root) {
+                  if (!root) return false;
+                  if (root.classList.contains('__miss_controls_hidden')) return false;
+                  if (root.classList.contains('__miss_controls_shown')) return true;
+                  const ctrl = root.querySelector('.plyr__controls');
+                  if (!ctrl) return false;
+                  const s = window.getComputedStyle(ctrl);
+                  return !root.classList.contains('plyr--hide-controls') &&
+                    s.visibility !== 'hidden' &&
+                    s.display !== 'none' &&
+                    parseFloat(s.opacity || '0') > 0.2;
+                }
+
+                function cancelAutoHide(root) {
+                  if (root && root.__missHideTimer) {
+                    clearTimeout(root.__missHideTimer);
+                    root.__missHideTimer = null;
+                  }
+                }
+
+                function scheduleAutoHide(root, video, delayMs) {
+                  if (!root) return;
+                  cancelAutoHide(root);
+                  root.__missHideTimer = setTimeout(function() {
+                    root.__missHideTimer = null;
+                    const v = video || findActiveVideo();
+                    if (!v || v.paused || isPlayerMenuOpen()) return;
+                    setControlsVisible(root, false, v);
+                  }, delayMs || 3500);
+                }
+
+                function setControlsVisible(root, visible, video) {
+                  if (!root) return;
+                  const v = video || findActiveVideo();
+                  if (visible) {
+                    root.classList.remove('__miss_controls_hidden', 'plyr--hide-controls');
+                    root.classList.add('__miss_controls_shown');
+                    if (v && !v.paused) {
+                      scheduleAutoHide(root, v, 3500);
+                    } else {
+                      cancelAutoHide(root);
+                    }
+                  } else {
+                    cancelAutoHide(root);
+                    root.classList.remove('__miss_controls_shown');
+                    root.classList.add('__miss_controls_hidden', 'plyr--hide-controls');
+                    try {
+                      if (document.activeElement && root.contains(document.activeElement) && document.activeElement.blur) {
+                        document.activeElement.blur();
+                      }
+                    } catch (e) {}
+                  }
+                }
+
+                function resumeVideoGently(video) {
+                  if (!video || !video.paused || video.ended) return;
+                  if (window.__missIntentionalPause) return;
+                  try {
+                    const p = video.play();
+                    if (p && typeof p.catch === 'function') p.catch(function() {});
+                  } catch (e) {}
+                }
+
+                function bindPlayer(plyr) {
+                  if (!plyr || plyr.__missEnhanced) return;
+                  plyr.__missEnhanced = true;
+
+                  // Block Plyr dblclick -> fullscreen exit/enter in all modes
+                  plyr.addEventListener('dblclick', function(e) {
+                    if (e.target && e.target.closest('.plyr__controls, .plyr__menu__container')) return;
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                  }, true);
+
+                  // Track intentional pause/play clicks inside native Plyr control bar & keep auto-hide alive
+                  plyr.addEventListener('touchstart', function(e) {
+                    if (e.target && e.target.closest('.plyr__controls, .plyr__menu__container')) {
+                      const v = plyr.querySelector('video') || findActiveVideo();
+                      if (v && !v.paused) scheduleAutoHide(plyr, v, 3800);
+                    }
+                  }, { passive: true, capture: true });
+
+                  plyr.addEventListener('click', function(e) {
+                    const target = e.target;
+                    const video = plyr.querySelector('video') || findActiveVideo();
+                    if (target && target.closest('.plyr__controls, .plyr__menu__container')) {
+                      const playBtn = target.closest('[data-plyr="play"]');
+                      if (playBtn && video) {
+                        window.__missIntentionalPause = !video.paused;
+                      }
+                      if (video && !video.paused) {
+                        scheduleAutoHide(plyr, video, 3800);
+                      }
+                      return;
+                    }
+                    // Allow initial big play button before playback has started
+                    if (target && target.closest('.plyr__control--overlaid') && video && video.paused && video.currentTime < 0.25 && !video.__missHasStarted) {
+                      window.__missIntentionalPause = false;
+                      return;
+                    }
+                    // Intercept video-surface clicks so Plyr doesn't fight our tap-to-toggle or lock :hover
+                    if (!isFullscreenNow()) {
+                      e.preventDefault();
+                      e.stopImmediatePropagation();
+                    }
+                  }, true);
+
+                  // Small-screen touch handler: 1 tap toggles controls on/off; 2 taps toggles play/pause
+                  let touchStartX = 0;
+                  let touchStartY = 0;
+                  let touchMoved = false;
+                  let touchOnSurface = false;
+                  let lastTapAt = 0;
+                  let singleTapTimer = null;
+
+                  plyr.addEventListener('touchstart', function(e) {
+                    if (isFullscreenNow() || !e.touches || e.touches.length !== 1) {
+                      touchOnSurface = false;
+                      return;
+                    }
+                    const target = e.target;
+                    if (!target || target.closest('.plyr__controls, .plyr__menu__container, a, input, select')) {
+                      touchOnSurface = false;
+                      return;
+                    }
+                    const video = plyr.querySelector('video') || findActiveVideo();
+                    if (target.closest('.plyr__control--overlaid') && video && video.paused && video.currentTime < 0.25 && !video.__missHasStarted) {
+                      touchOnSurface = false;
+                      return;
+                    }
+                    touchOnSurface = true;
+                    touchMoved = false;
+                    touchStartX = e.touches[0].clientX;
+                    touchStartY = e.touches[0].clientY;
+                  }, { passive: true });
+
+                  plyr.addEventListener('touchmove', function(e) {
+                    if (!touchOnSurface || !e.touches || e.touches.length !== 1) return;
+                    const dx = e.touches[0].clientX - touchStartX;
+                    const dy = e.touches[0].clientY - touchStartY;
+                    if (Math.hypot(dx, dy) > 12) {
+                      touchMoved = true;
+                    }
+                  }, { passive: true });
+
+                  plyr.addEventListener('touchend', function(e) {
+                    if (!touchOnSurface || touchMoved || isFullscreenNow()) {
+                      touchOnSurface = false;
+                      return;
+                    }
+                    touchOnSurface = false;
+                    const now = Date.now();
+                    if (singleTapTimer && (now - lastTapAt) < 250) {
+                      clearTimeout(singleTapTimer);
+                      singleTapTimer = null;
+                      lastTapAt = 0;
+                      window.__missTogglePlayPause();
+                      return;
+                    }
+                    lastTapAt = now;
+                    singleTapTimer = setTimeout(function() {
+                      singleTapTimer = null;
+                      const video = plyr.querySelector('video') || findActiveVideo();
+                      const currentlyVisible = isControlsVisible(plyr);
+                      setControlsVisible(plyr, !currentlyVisible, video);
+                    }, 230);
+                  }, { passive: true });
+                }
+
+                function bindVideo(video) {
+                  if (!video || video.__missVideoBound) return;
+                  video.__missVideoBound = true;
+                  video.addEventListener('dblclick', function(e) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                  }, true);
+                  video.addEventListener('playing', function() {
+                    video.__missHasStarted = true;
+                    window.__missIntentionalPause = false;
+                    window.__missLastPlayingAt = Date.now();
+                    const root = findPlayerRoot(video);
+                    if (root && root.classList.contains('plyr') && isControlsVisible(root)) {
+                      scheduleAutoHide(root, video, 3200);
+                    }
+                  });
+                  video.addEventListener('timeupdate', function() {
+                    if (!video.paused && !video.ended) {
+                      video.__missHasStarted = true;
+                      window.__missLastPlayingAt = Date.now();
+                    }
+                  });
+                }
+
+                function bindAllPlayers() {
+                  document.querySelectorAll('.plyr').forEach(bindPlayer);
+                  document.querySelectorAll('video').forEach(function(v) {
+                    const id = (v.id || '').toLowerCase();
+                    if (!id.startsWith('preview')) bindVideo(v);
+                  });
+                }
+                window.__missBindPlayers = bindAllPlayers;
+
+                function handleFullscreenChange() {
+                  const video = findActiveVideo();
+                  const root = findPlayerRoot(video);
+                  if (!isFullscreenNow()) {
+                    if (video && video.__missSpeedBoostActive) {
+                      window.__missStopSpeedBoost();
+                    }
+                    const shouldResume = window.__missShouldResumeAfterExit ||
+                      (!window.__missIntentionalPause && (Date.now() - (window.__missLastPlayingAt || 0) < 4000));
+                    if (shouldResume && video) {
+                      resumeVideoGently(video);
+                      setTimeout(function() { resumeVideoGently(video); }, 110);
+                      setTimeout(function() { resumeVideoGently(video); }, 280);
+                      setTimeout(function() { resumeVideoGently(video); }, 550);
+                    }
+                  } else if (root && root.classList.contains('plyr') && video && !video.paused) {
+                    scheduleAutoHide(root, video, 3000);
+                  }
+                }
+                document.addEventListener('fullscreenchange', handleFullscreenChange, true);
+                document.addEventListener('webkitfullscreenchange', handleFullscreenChange, true);
+
+                window.__missGetVideoSnapshot = function() {
+                  const video = findActiveVideo();
+                  const cur = video && isFinite(video.currentTime) ? video.currentTime : 0;
+                  const dur = video && isFinite(video.duration) ? video.duration : 0;
+                  const paused = video ? !!video.paused : true;
+                  return JSON.stringify({ t: cur, d: dur, p: paused, m: isPlayerMenuOpen() });
+                };
+
+                window.__missIsPlayerMenuOpen = function() {
+                  return isPlayerMenuOpen();
+                };
+
+                window.__missToggleControls = function() {
+                  const video = findActiveVideo();
+                  const root = findPlayerRoot(video);
+                  if (!root || !root.classList.contains('plyr')) return false;
+                  const next = !isControlsVisible(root);
+                  setControlsVisible(root, next, video);
+                  return next;
+                };
+
+                window.__missTogglePlayPause = function() {
+                  const video = findActiveVideo();
+                  if (!video) return 'none';
+                  if (video.paused || video.ended) {
+                    window.__missIntentionalPause = false;
+                    window.__missLastPlayingAt = Date.now();
+                    try {
+                      const p = video.play();
+                      if (p && typeof p.catch === 'function') p.catch(function() {});
+                    } catch (e) {}
+                    return 'playing';
+                  } else {
+                    window.__missIntentionalPause = true;
+                    video.pause();
+                    return 'paused';
+                  }
+                };
+
+                window.__missSeekTo = function(sec) {
+                  const video = findActiveVideo();
+                  if (!video || !isFinite(sec)) return;
+                  const dur = isFinite(video.duration) && video.duration > 0 ? video.duration : sec;
+                  video.currentTime = Math.max(0, Math.min(dur, sec));
+                };
+
+                window.__missStartSpeedBoost = function(rate) {
+                  const video = findActiveVideo();
+                  if (!video) return;
+                  if (!video.__missSpeedBoostActive) {
+                    video.__missPrevRate = video.playbackRate || 1.0;
+                    video.__missWasPausedBeforeBoost = !!video.paused;
+                    video.__missSpeedBoostActive = true;
+                  }
+                  video.playbackRate = rate || 2.0;
+                  if (video.paused) {
+                    try {
+                      const p = video.play();
+                      if (p && typeof p.catch === 'function') p.catch(function() {});
+                    } catch (e) {}
+                  }
+                };
+
+                window.__missStopSpeedBoost = function() {
+                  const video = findActiveVideo();
+                  if (!video || !video.__missSpeedBoostActive) return;
+                  video.__missSpeedBoostActive = false;
+                  video.playbackRate = video.__missPrevRate || 1.0;
+                  if (video.__missWasPausedBeforeBoost) {
+                    video.pause();
+                  }
+                };
+
+                window.__missPrepareExitFullscreen = function() {
+                  const video = findActiveVideo();
+                  if (video && video.__missSpeedBoostActive) {
+                    window.__missStopSpeedBoost();
+                  }
+                  window.__missShouldResumeAfterExit = !!(
+                    video && !video.paused && !video.ended && !window.__missIntentionalPause
+                  );
+                  if (window.__missShouldResumeAfterExit) {
+                    window.__missLastPlayingAt = Date.now();
+                  }
+                };
+
+                window.__missResumeAfterExitFullscreen = function() {
+                  const video = findActiveVideo();
+                  if (!video) return;
+                  const shouldResume = window.__missShouldResumeAfterExit ||
+                    (!window.__missIntentionalPause && (Date.now() - (window.__missLastPlayingAt || 0) < 4000));
+                  if (shouldResume) {
+                    resumeVideoGently(video);
+                    if (!video.paused) {
+                      window.__missShouldResumeAfterExit = false;
+                    }
+                  }
+                };
+
+                bindAllPlayers();
+                setTimeout(bindAllPlayers, 800);
+                setTimeout(bindAllPlayers, 2200);
+                const obs = new MutationObserver(function(mutations) {
+                  if (mutations.some(m => m.addedNodes && m.addedNodes.length > 0)) {
+                    bindAllPlayers();
+                  }
+                });
+                obs.observe(document.documentElement || document.body, { childList: true, subtree: true });
               } catch (e) {}
             })();
         """.trimIndent()
