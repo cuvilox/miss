@@ -469,6 +469,7 @@ class MainActivity : AppCompatActivity() {
         minePrefsState = MinePreferencesState(
             adBlockEnabled = sp.getBoolean("ad_block_enabled", true),
             forceChineseEnabled = sp.getBoolean("force_chinese_enabled", true),
+            dedupeVideosEnabled = sp.getBoolean("dedupe_videos_enabled", true),
             accentThemeIndex = sp.getInt("accent_theme_index", 0),
             activeSourceHost = savedHost,
             availableSources = availableSources,
@@ -498,6 +499,7 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences("miss_prefs", MODE_PRIVATE).edit {
             putBoolean("ad_block_enabled", updated.adBlockEnabled)
             putBoolean("force_chinese_enabled", updated.forceChineseEnabled)
+            putBoolean("dedupe_videos_enabled", updated.dedupeVideosEnabled)
             putInt("accent_theme_index", updated.accentThemeIndex)
             putString("active_source_host", updated.activeSourceHost)
             putString("custom_source_hosts", customArray.toString())
@@ -611,6 +613,12 @@ class MainActivity : AppCompatActivity() {
                 },
                 onForceChineseChange = { enabled ->
                     updateMinePreferences { it.copy(forceChineseEnabled = enabled) }
+                },
+                onDedupeVideosChange = { enabled ->
+                    updateMinePreferences { it.copy(dedupeVideosEnabled = enabled) }
+                    val toggleJs = "window.__missDedupeEnabled = $enabled; window.__missDedupeRun && window.__missDedupeRun();"
+                    browsePane.webView.evaluateJavascript(toggleJs, null)
+                    minePane.webView.evaluateJavascript(toggleJs, null)
                 },
                 onAccentThemeChange = { index ->
                     updateMinePreferences { it.copy(accentThemeIndex = index) }
@@ -1288,14 +1296,21 @@ class MainActivity : AppCompatActivity() {
                 for (const c of cards) {
                   if (!c.querySelector('a[href], img')) continue;
                   if (!q) {
-                    c.style.removeProperty('display');
+                    c.removeAttribute('data-miss-filtered-out');
+                    if (c.getAttribute('data-miss-deduped') !== '1') {
+                      c.style.removeProperty('display');
+                    }
                     matched++;
                   } else {
                     const text = (c.innerText || c.textContent || '').toLowerCase();
                     if (text.includes(q)) {
-                      c.style.removeProperty('display');
+                      c.removeAttribute('data-miss-filtered-out');
+                      if (c.getAttribute('data-miss-deduped') !== '1') {
+                        c.style.removeProperty('display');
+                      }
                       matched++;
                     } else {
+                      c.setAttribute('data-miss-filtered-out', '1');
                       c.style.setProperty('display', 'none', 'important');
                     }
                   }
@@ -1917,13 +1932,8 @@ class MainActivity : AppCompatActivity() {
             override fun onDoubleTap() {
                 fullscreenPane?.webView?.evaluateJavascript(
                     "window.__missTogglePlayPause && window.__missTogglePlayPause()",
-                ) { raw ->
-                    val state = raw.orEmpty().trim('"')
-                    when (state) {
-                        "paused" -> fullscreenContainer.showTransientCenterHud("已暂停")
-                        "playing" -> fullscreenContainer.showTransientCenterHud("继续播放")
-                    }
-                }
+                    null,
+                )
             }
 
             override fun onSeekCommit(targetSeconds: Double) {
@@ -2350,6 +2360,96 @@ class MainActivity : AppCompatActivity() {
                   } catch (e) {}
                 }
 
+                window.__missDedupeEnabled = ${minePrefsState.dedupeVideosEnabled};
+
+                function extractVideoCardKey(card) {
+                  try {
+                    const links = Array.from(card.querySelectorAll('a[href]'));
+                    for (const a of links) {
+                      const href = a.getAttribute('href') || '';
+                      if (!href || href.startsWith('#') || href.startsWith('javascript:')) continue;
+                      let path = '';
+                      try {
+                        path = new URL(href, window.location.href).pathname.toLowerCase();
+                      } catch (e) { continue; }
+                      path = path
+                        .replace(/^\/dm\d+(?=\/|$)/, '')
+                        .replace(/^\/(cn|ja|en|ko|ms|th|de|fr|vi|id|fil|pt)(?=\/|$)/, '')
+                        .replace(/^\/+|\/+$/g, '');
+                      if (!path || path.includes('/')) continue;
+                      if (/^(new|release|today-hot|weekly-hot|monthly-hot|chinese-subtitle|uncensored-leak|actresses|genres|makers|saved|history|playlists|vip|siro|luxu|gana|maan|scute|ara|fc2|heyzo|tokyohot|1pondo|caribbeancom|caribbeancompr|10musume|pacopacomama|gachinco|xxxav|marriedslash|naughty4610|naughty0930|madou|twav|furuke|klive|clive|search|login|register)$/.test(path)) {
+                        continue;
+                      }
+                      const suffixRe = /-(uncensored-leak|chinese-subtitle|english-subtitle|uncensored|leak|subtitle|sub|4k|fhd|hd|vr|mosaic-removed)+$/g;
+                      const base = path.replace(suffixRe, '').replace(suffixRe, '');
+                      if (/^(fc2-ppv-\d+|[a-z0-9]{2,12}[-_]\d{2,7}|\d{6}[-_]\d{2,4})/.test(base)) {
+                        return { base, slug: path };
+                      }
+                    }
+                    return null;
+                  } catch (e) { return null; }
+                }
+
+                function scoreVideoCard(card, slug) {
+                  let score = 1;
+                  const text = (card.innerText || card.textContent || '').toLowerCase();
+                  const hasLeak = slug.includes('uncensored-leak') || slug.includes('uncensored') || text.includes('无码') || text.includes('無碼');
+                  const hasCn = slug.includes('chinese-subtitle') || text.includes('中文字幕') || text.includes('中字');
+                  if (hasLeak && hasCn) score = 4;
+                  else if (hasLeak) score = 3;
+                  else if (hasCn) score = 2;
+                  return score;
+                }
+
+                function deduplicateVideoCards() {
+                  try {
+                    const enabled = window.__missDedupeEnabled !== false;
+                    if (!enabled) {
+                      document.querySelectorAll('[data-miss-deduped="1"]').forEach(el => {
+                        el.removeAttribute('data-miss-deduped');
+                        if (!el.hasAttribute('data-miss-filtered-out')) {
+                          el.style.removeProperty('display');
+                        }
+                      });
+                      return;
+                    }
+                    const grids = Array.from(document.querySelectorAll('.grid, [class*="grid-cols"]'));
+                    for (const grid of grids) {
+                      if (grid.closest('header, nav, footer, [role="dialog"]')) continue;
+                      const children = Array.from(grid.children);
+                      if (children.length < 2) continue;
+
+                      const bestByBase = new Map();
+                      const entries = [];
+                      for (const card of children) {
+                        const info = extractVideoCardKey(card);
+                        if (!info) continue;
+                        const score = scoreVideoCard(card, info.slug);
+                        entries.push({ card, base: info.base, score });
+                        const prev = bestByBase.get(info.base);
+                        if (!prev || score > prev.score) {
+                          bestByBase.set(info.base, { card, score });
+                        }
+                      }
+                      if (entries.length < 2) continue;
+
+                      for (const entry of entries) {
+                        const winner = bestByBase.get(entry.base);
+                        if (winner && winner.card !== entry.card) {
+                          entry.card.setAttribute('data-miss-deduped', '1');
+                          entry.card.style.setProperty('display', 'none', 'important');
+                        } else if (entry.card.getAttribute('data-miss-deduped') === '1') {
+                          entry.card.removeAttribute('data-miss-deduped');
+                          if (!entry.card.hasAttribute('data-miss-filtered-out')) {
+                            entry.card.style.removeProperty('display');
+                          }
+                        }
+                      }
+                    }
+                  } catch (e) {}
+                }
+                window.__missDedupeRun = deduplicateVideoCards;
+
                 function clean() {
                   try {
                     if (isChallengePage()) return;
@@ -2357,6 +2457,7 @@ class MainActivity : AppCompatActivity() {
                     hideCategoryHeroHeading();
                     hideUselessFooter();
                     renameAccountModuleHeader();
+                    deduplicateVideoCards();
                     if (!${minePrefsState.adBlockEnabled}) return;
                     const killSelectors = [
                       'iframe[src*="exoclick"]','iframe[src*="tsyndicate"]','iframe[src*="magsrv"]','iframe[src*="myavlive"]','iframe[src*="doubleclick"]','iframe[src*="medialhot"]',
@@ -2445,10 +2546,11 @@ class MainActivity : AppCompatActivity() {
                   const style = document.createElement('style');
                   style.id = styleId;
                   style.textContent = `
-                    .plyr {
+                    .plyr, .plyr__video-wrapper, .plyr video, .plyr__poster {
                       -webkit-user-select: none !important;
                       user-select: none !important;
                       -webkit-touch-callout: none !important;
+                      touch-action: pan-y !important;
                     }
                     .plyr.__miss_controls_hidden .plyr__controls,
                     .plyr.__miss_controls_hidden .plyr__control--overlaid {
@@ -2552,25 +2654,6 @@ class MainActivity : AppCompatActivity() {
                       0%, 100% { opacity: 0.24; }
                       45% { opacity: 0.95; }
                     }
-                    .__miss_hud_state {
-                      position: absolute;
-                      left: 50%;
-                      top: 50%;
-                      transform: translate(-50%, -50%);
-                      z-index: 60;
-                      pointer-events: none;
-                      background: rgba(16, 16, 20, 0.7);
-                      border: 1px solid rgba(255, 255, 255, 0.14);
-                      border-radius: 999px;
-                      padding: 7px 16px;
-                      font-size: 13px;
-                      font-weight: 600;
-                      color: rgba(255, 255, 255, 0.94);
-                      white-space: nowrap;
-                      opacity: 0;
-                      transition: opacity 0.16s ease;
-                    }
-                    .__miss_hud_state.show { opacity: 1; }
                   `;
                   document.documentElement.appendChild(style);
                 }
@@ -2710,15 +2793,10 @@ class MainActivity : AppCompatActivity() {
                     '<path d="M17 3l4 4-4 4"/>' +
                     '</svg><span>2.0× 倍速播放中</span>';
 
-                  const stateEl = document.createElement('div');
-                  stateEl.className = '__miss_hud_state';
-
                   plyr.appendChild(seekEl);
                   plyr.appendChild(speedEl);
-                  plyr.appendChild(stateEl);
 
                   let seekHideTimer = null;
-                  let stateHideTimer = null;
                   const hud = {
                     showSeek(target, dur) {
                       if (seekHideTimer) { clearTimeout(seekHideTimer); seekHideTimer = null; }
@@ -2743,15 +2821,6 @@ class MainActivity : AppCompatActivity() {
                     showSpeed(show) {
                       if (show) speedEl.classList.add('show');
                       else speedEl.classList.remove('show');
-                    },
-                    showState(text) {
-                      if (stateHideTimer) clearTimeout(stateHideTimer);
-                      stateEl.textContent = text;
-                      stateEl.classList.add('show');
-                      stateHideTimer = setTimeout(function() {
-                        stateHideTimer = null;
-                        stateEl.classList.remove('show');
-                      }, 620);
                     }
                   };
                   plyr.__missHud = hud;
@@ -2869,12 +2938,12 @@ class MainActivity : AppCompatActivity() {
                       window.__missStartSpeedBoost(2.0);
                       ensureSmallScreenHud(plyr).showSpeed(true);
                     }, 320);
-                  }, { passive: true });
+                  }, { passive: true, capture: true });
 
                   plyr.addEventListener('touchmove', function(e) {
                     if (!touchOnSurface || !e.touches || e.touches.length !== 1 || isFullscreenNow()) return;
                     if (longPressBoosting) {
-                      e.preventDefault();
+                      if (e.cancelable) e.preventDefault();
                       return;
                     }
                     if (verticalScrolling) return;
@@ -2885,21 +2954,21 @@ class MainActivity : AppCompatActivity() {
                     const absY = Math.abs(dy);
 
                     if (!horizontalSeeking) {
-                      if (absX > 10 || absY > 10) {
+                      if (absX > 7 || absY > 7) {
                         touchMoved = true;
                         clearLongPress();
                       }
-                      if (absY > 12 && absY >= absX) {
+                      // Forgiving horizontal lock so natural thumb arc on small portrait player triggers immediately
+                      if (absX >= 8 && absX >= absY * 0.85) {
+                        horizontalSeeking = true;
+                      } else if (absY >= 14 && absY > absX * 1.35) {
                         verticalScrolling = true;
                         return;
-                      }
-                      if (absX > 14 && absX > absY * 1.2) {
-                        horizontalSeeking = true;
                       }
                     }
 
                     if (horizontalSeeking) {
-                      e.preventDefault();
+                      if (e.cancelable) e.preventDefault();
                       const width = Math.max(1, plyr.offsetWidth || window.innerWidth || 360);
                       const dur = startVideoDur;
                       let span = 240;
@@ -2912,7 +2981,7 @@ class MainActivity : AppCompatActivity() {
                         : Math.max(0, startVideoTime + delta);
                       ensureSmallScreenHud(plyr).showSeek(targetSeekSec, dur);
                     }
-                  }, { passive: false });
+                  }, { passive: false, capture: true });
 
                   function finishSmallTouch(commit) {
                     clearLongPress();
@@ -2945,9 +3014,7 @@ class MainActivity : AppCompatActivity() {
                       clearTimeout(singleTapTimer);
                       singleTapTimer = null;
                       lastTapAt = 0;
-                      const state = window.__missTogglePlayPause();
-                      if (state === 'paused') ensureSmallScreenHud(plyr).showState('已暂停');
-                      else if (state === 'playing') ensureSmallScreenHud(plyr).showState('继续播放');
+                      window.__missTogglePlayPause();
                       return;
                     }
                     lastTapAt = now;
@@ -2959,8 +3026,8 @@ class MainActivity : AppCompatActivity() {
                     }, 230);
                   }
 
-                  plyr.addEventListener('touchend', function() { finishSmallTouch(true); }, { passive: true });
-                  plyr.addEventListener('touchcancel', function() { finishSmallTouch(false); }, { passive: true });
+                  plyr.addEventListener('touchend', function() { finishSmallTouch(true); }, { passive: true, capture: true });
+                  plyr.addEventListener('touchcancel', function() { finishSmallTouch(false); }, { passive: true, capture: true });
                 }
 
                 function bindVideo(video) {
@@ -3042,6 +3109,7 @@ class MainActivity : AppCompatActivity() {
                 window.__missTogglePlayPause = function() {
                   const video = findActiveVideo();
                   if (!video) return 'none';
+                  const root = findPlayerRoot(video);
                   if (video.paused || video.ended) {
                     window.__missIntentionalPause = false;
                     window.__missLastPlayingAt = Date.now();
@@ -3049,10 +3117,17 @@ class MainActivity : AppCompatActivity() {
                       const p = video.play();
                       if (p && typeof p.catch === 'function') p.catch(function() {});
                     } catch (e) {}
+                    if (root && root.classList.contains('plyr') && isControlsVisible(root)) {
+                      scheduleAutoHide(root, video, 1800);
+                    }
                     return 'playing';
                   } else {
                     window.__missIntentionalPause = true;
                     video.pause();
+                    // Show Plyr's native pause/play overlay icon & control bar cleanly
+                    if (root && root.classList.contains('plyr')) {
+                      setControlsVisible(root, true, video);
+                    }
                     return 'paused';
                   }
                 };

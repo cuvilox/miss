@@ -67,9 +67,6 @@ class FullscreenPlayerContainer @JvmOverloads constructor(
     private val seekProgressFill: View
     private val seekProgressTrackWidthPx: Int
 
-    // Minimal transient toast pill for pause/play (zero emoji)
-    private val stateHudText: TextView
-
     // Bilibili-style top speed boost pill (3 animated translucent vector chevrons + text)
     private val speedHudContainer: LinearLayout
     private val speedChevrons: AnimatedChevronsView
@@ -102,7 +99,6 @@ class FullscreenPlayerContainer @JvmOverloads constructor(
     private var pendingSingleTap: Runnable? = null
     private var pendingLongPress: Runnable? = null
     private var hideSeekHudRunnable: Runnable? = null
-    private var hideStateHudRunnable: Runnable? = null
 
     init {
         isClickable = true
@@ -159,23 +155,7 @@ class FullscreenPlayerContainer @JvmOverloads constructor(
         seekHudContainer.addView(trackFrame)
         addView(seekHudContainer)
 
-        // 2. Transient state pill (pause / play)
-        stateHudText = TextView(context).apply {
-            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.CENTER
-            }
-            background = createPillBackground(Color.parseColor("#B0101014"), 18f)
-            setTextColor(Color.parseColor("#F2FFFFFF"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(dp(18), dp(9), dp(18), dp(9))
-            elevation = 20f * density
-            visibility = GONE
-        }
-        addView(stateHudText)
-
-        // 3. Top speed boost pill (3 animated translucent chevrons + text)
+        // 2. Top speed boost pill (3 animated translucent chevrons + text)
         speedHudContainer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -218,26 +198,6 @@ class FullscreenPlayerContainer @JvmOverloads constructor(
     fun clearFullscreenVideoView() {
         resetGestureState()
         videoSlot.removeAllViews()
-    }
-
-    fun showTransientCenterHud(message: String, durationMs: Long = 620L) {
-        hideStateHudRunnable?.let { handler.removeCallbacks(it) }
-        stateHudText.animate().cancel()
-        stateHudText.text = message
-        stateHudText.alpha = 1f
-        stateHudText.visibility = VISIBLE
-        val runnable = Runnable {
-            stateHudText.animate()
-                .alpha(0f)
-                .setDuration(180L)
-                .withEndAction {
-                    stateHudText.visibility = GONE
-                    stateHudText.alpha = 1f
-                }
-                .start()
-        }
-        hideStateHudRunnable = runnable
-        handler.postDelayed(runnable, durationMs)
     }
 
     private fun updateSeekHud(targetSec: Double, durationSec: Double) {
@@ -319,8 +279,6 @@ class FullscreenPlayerContainer @JvmOverloads constructor(
         pendingLongPress = null
         hideSeekHudRunnable?.let { handler.removeCallbacks(it) }
         hideSeekHudRunnable = null
-        hideStateHudRunnable?.let { handler.removeCallbacks(it) }
-        hideStateHudRunnable = null
         passThroughCurrentGesture = false
         consumedAsDoubleTap = false
         isHorizontalSeeking = false
@@ -328,7 +286,6 @@ class FullscreenPlayerContainer @JvmOverloads constructor(
         isPlayerMenuOpen = false
         speedChevrons.stopAnimation()
         seekHudContainer.visibility = GONE
-        stateHudText.visibility = GONE
         speedHudContainer.visibility = GONE
     }
 

@@ -70,6 +70,7 @@ import com.slapps.cupertino.icons.filled.Gearshape
 import com.slapps.cupertino.icons.filled.Paintpalette
 import com.slapps.cupertino.icons.filled.Person
 import com.slapps.cupertino.icons.filled.Play
+import com.slapps.cupertino.icons.filled.SquareStack
 import com.slapps.cupertino.icons.filled.Star
 import com.slapps.cupertino.icons.filled.TextBubble
 import com.slapps.cupertino.icons.filled.Trash
@@ -114,6 +115,7 @@ data class MineAccountState(
 data class MinePreferencesState(
     val adBlockEnabled: Boolean = true,
     val forceChineseEnabled: Boolean = true,
+    val dedupeVideosEnabled: Boolean = true,
     val accentThemeIndex: Int = 0,
     val activeSourceHost: String = "missav.ws",
     val availableSources: List<String> = DEFAULT_SOURCE_HOSTS,
@@ -213,6 +215,7 @@ fun MineMiuixScreen(
     onRemoveCustomSource: (String) -> Unit,
     onAdBlockChange: (Boolean) -> Unit,
     onForceChineseChange: (Boolean) -> Unit,
+    onDedupeVideosChange: (Boolean) -> Unit,
     onAccentThemeChange: (Int) -> Unit,
     onClearCache: () -> Unit,
 ) {
@@ -252,6 +255,7 @@ fun MineMiuixScreen(
                         onRemoveCustomSource = onRemoveCustomSource,
                         onAdBlockChange = onAdBlockChange,
                         onForceChineseChange = onForceChineseChange,
+                        onDedupeVideosChange = onDedupeVideosChange,
                         onAccentThemeChange = onAccentThemeChange,
                         onClearCache = onClearCache,
                     )
@@ -645,6 +649,7 @@ private fun AccountSettingsSubPage(
     onRemoveCustomSource: (String) -> Unit,
     onAdBlockChange: (Boolean) -> Unit,
     onForceChineseChange: (Boolean) -> Unit,
+    onDedupeVideosChange: (Boolean) -> Unit,
     onAccentThemeChange: (Int) -> Unit,
     onClearCache: () -> Unit,
 ) {
@@ -846,6 +851,22 @@ private fun AccountSettingsSubPage(
                             CupertinoSwitch(
                                 checked = prefs.forceChineseEnabled,
                                 onCheckedChange = onForceChineseChange,
+                            )
+                        },
+                    )
+
+                    SectionItem(
+                        leadingContent = {
+                            CupertinoLinkIcon(
+                                imageVector = CupertinoIcons.Filled.SquareStack,
+                                containerColor = CupertinoColors.systemIndigo,
+                            )
+                        },
+                        title = { CupertinoText("自动去重影片") },
+                        trailingContent = {
+                            CupertinoSwitch(
+                                checked = prefs.dedupeVideosEnabled,
+                                onCheckedChange = onDedupeVideosChange,
                             )
                         },
                     )
