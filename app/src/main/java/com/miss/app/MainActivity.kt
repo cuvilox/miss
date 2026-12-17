@@ -1920,8 +1920,8 @@ class MainActivity : AppCompatActivity() {
                 ) { raw ->
                     val state = raw.orEmpty().trim('"')
                     when (state) {
-                        "paused" -> fullscreenContainer.showTransientCenterHud("⏸ 已暂停")
-                        "playing" -> fullscreenContainer.showTransientCenterHud("▶ 继续播放")
+                        "paused" -> fullscreenContainer.showTransientCenterHud("已暂停")
+                        "playing" -> fullscreenContainer.showTransientCenterHud("继续播放")
                     }
                 }
             }
@@ -2445,6 +2445,11 @@ class MainActivity : AppCompatActivity() {
                   const style = document.createElement('style');
                   style.id = styleId;
                   style.textContent = `
+                    .plyr {
+                      -webkit-user-select: none !important;
+                      user-select: none !important;
+                      -webkit-touch-callout: none !important;
+                    }
                     .plyr.__miss_controls_hidden .plyr__controls,
                     .plyr.__miss_controls_hidden .plyr__control--overlaid {
                       opacity: 0 !important;
@@ -2460,6 +2465,112 @@ class MainActivity : AppCompatActivity() {
                       transform: none !important;
                       transition: opacity 0.18s ease, transform 0.18s ease !important;
                     }
+                    .__miss_hud_seek {
+                      position: absolute;
+                      left: 50%;
+                      top: 50%;
+                      transform: translate(-50%, -50%);
+                      z-index: 60;
+                      pointer-events: none;
+                      background: rgba(16, 16, 20, 0.72);
+                      border: 1px solid rgba(255, 255, 255, 0.14);
+                      border-radius: 12px;
+                      padding: 10px 16px;
+                      display: flex;
+                      flex-direction: column;
+                      align-items: center;
+                      opacity: 0;
+                      transition: opacity 0.16s ease;
+                    }
+                    .__miss_hud_seek.show { opacity: 1; }
+                    .__miss_hud_time {
+                      font-size: 15px;
+                      font-weight: 700;
+                      color: #ffffff;
+                      font-variant-numeric: tabular-nums;
+                      letter-spacing: 0.2px;
+                      white-space: nowrap;
+                    }
+                    .__miss_hud_time span {
+                      font-size: 12.5px;
+                      font-weight: 500;
+                      color: rgba(255, 255, 255, 0.56);
+                    }
+                    .__miss_hud_bar {
+                      width: 118px;
+                      height: 3px;
+                      border-radius: 2px;
+                      background: rgba(255, 255, 255, 0.24);
+                      margin-top: 8px;
+                      overflow: hidden;
+                    }
+                    .__miss_hud_bar_fill {
+                      height: 100%;
+                      width: 0%;
+                      border-radius: 2px;
+                      background: rgba(255, 255, 255, 0.92);
+                    }
+                    .__miss_hud_speed {
+                      position: absolute;
+                      left: 50%;
+                      top: 12px;
+                      transform: translateX(-50%);
+                      z-index: 60;
+                      pointer-events: none;
+                      background: rgba(16, 16, 20, 0.68);
+                      border: 1px solid rgba(255, 255, 255, 0.13);
+                      border-radius: 999px;
+                      padding: 5px 12px;
+                      display: flex;
+                      align-items: center;
+                      gap: 5px;
+                      font-size: 12px;
+                      font-weight: 600;
+                      color: rgba(255, 255, 255, 0.94);
+                      white-space: nowrap;
+                      opacity: 0;
+                      transition: opacity 0.15s ease;
+                    }
+                    .__miss_hud_speed.show { opacity: 1; }
+                    .__miss_hud_chevrons {
+                      display: inline-flex;
+                      align-items: center;
+                      width: 20px;
+                      height: 11px;
+                    }
+                    .__miss_hud_chevrons path {
+                      fill: none;
+                      stroke: #ffffff;
+                      stroke-width: 1.9;
+                      stroke-linecap: round;
+                      stroke-linejoin: round;
+                      animation: __missChevronWave 0.9s linear infinite;
+                    }
+                    .__miss_hud_chevrons path:nth-child(2) { animation-delay: 0.18s; }
+                    .__miss_hud_chevrons path:nth-child(3) { animation-delay: 0.36s; }
+                    @keyframes __missChevronWave {
+                      0%, 100% { opacity: 0.24; }
+                      45% { opacity: 0.95; }
+                    }
+                    .__miss_hud_state {
+                      position: absolute;
+                      left: 50%;
+                      top: 50%;
+                      transform: translate(-50%, -50%);
+                      z-index: 60;
+                      pointer-events: none;
+                      background: rgba(16, 16, 20, 0.7);
+                      border: 1px solid rgba(255, 255, 255, 0.14);
+                      border-radius: 999px;
+                      padding: 7px 16px;
+                      font-size: 13px;
+                      font-weight: 600;
+                      color: rgba(255, 255, 255, 0.94);
+                      white-space: nowrap;
+                      opacity: 0;
+                      transition: opacity 0.16s ease;
+                    }
+                    .__miss_hud_state.show { opacity: 1; }
                   `;
                   document.documentElement.appendChild(style);
                 }
@@ -2567,9 +2678,95 @@ class MainActivity : AppCompatActivity() {
                   } catch (e) {}
                 }
 
+                function formatSec(sec) {
+                  const total = Math.max(0, Math.round(sec || 0));
+                  const h = Math.floor(total / 3600);
+                  const m = Math.floor((total % 3600) / 60);
+                  const s = total % 60;
+                  const pad = n => (n < 10 ? '0' + n : '' + n);
+                  return h > 0 ? (h + ':' + pad(m) + ':' + pad(s)) : (pad(m) + ':' + pad(s));
+                }
+
+                function ensureSmallScreenHud(plyr) {
+                  if (plyr.__missHud) return plyr.__missHud;
+                  const seekEl = document.createElement('div');
+                  seekEl.className = '__miss_hud_seek';
+                  const timeEl = document.createElement('div');
+                  timeEl.className = '__miss_hud_time';
+                  const barEl = document.createElement('div');
+                  barEl.className = '__miss_hud_bar';
+                  const fillEl = document.createElement('div');
+                  fillEl.className = '__miss_hud_bar_fill';
+                  barEl.appendChild(fillEl);
+                  seekEl.appendChild(timeEl);
+                  seekEl.appendChild(barEl);
+
+                  const speedEl = document.createElement('div');
+                  speedEl.className = '__miss_hud_speed';
+                  speedEl.innerHTML =
+                    '<svg class="__miss_hud_chevrons" viewBox="0 0 24 14">' +
+                    '<path d="M3 3l4 4-4 4"/>' +
+                    '<path d="M10 3l4 4-4 4"/>' +
+                    '<path d="M17 3l4 4-4 4"/>' +
+                    '</svg><span>2.0× 倍速播放中</span>';
+
+                  const stateEl = document.createElement('div');
+                  stateEl.className = '__miss_hud_state';
+
+                  plyr.appendChild(seekEl);
+                  plyr.appendChild(speedEl);
+                  plyr.appendChild(stateEl);
+
+                  let seekHideTimer = null;
+                  let stateHideTimer = null;
+                  const hud = {
+                    showSeek(target, dur) {
+                      if (seekHideTimer) { clearTimeout(seekHideTimer); seekHideTimer = null; }
+                      if (dur > 0) {
+                        timeEl.innerHTML = formatSec(target) + '<span> / ' + formatSec(dur) + '</span>';
+                        const pct = Math.max(0, Math.min(100, (target / dur) * 100));
+                        fillEl.style.width = pct.toFixed(2) + '%';
+                        barEl.style.display = 'block';
+                      } else {
+                        timeEl.textContent = formatSec(target);
+                        barEl.style.display = 'none';
+                      }
+                      seekEl.classList.add('show');
+                    },
+                    hideSeek(delayMs) {
+                      if (seekHideTimer) clearTimeout(seekHideTimer);
+                      seekHideTimer = setTimeout(function() {
+                        seekHideTimer = null;
+                        seekEl.classList.remove('show');
+                      }, delayMs || 0);
+                    },
+                    showSpeed(show) {
+                      if (show) speedEl.classList.add('show');
+                      else speedEl.classList.remove('show');
+                    },
+                    showState(text) {
+                      if (stateHideTimer) clearTimeout(stateHideTimer);
+                      stateEl.textContent = text;
+                      stateEl.classList.add('show');
+                      stateHideTimer = setTimeout(function() {
+                        stateHideTimer = null;
+                        stateEl.classList.remove('show');
+                      }, 620);
+                    }
+                  };
+                  plyr.__missHud = hud;
+                  return hud;
+                }
+
                 function bindPlayer(plyr) {
                   if (!plyr || plyr.__missEnhanced) return;
                   plyr.__missEnhanced = true;
+
+                  // Prevent long-press browser context menu on player surface
+                  plyr.addEventListener('contextmenu', function(e) {
+                    if (e.target && e.target.closest('.plyr__controls, .plyr__menu__container')) return;
+                    e.preventDefault();
+                  }, true);
 
                   // Block Plyr dblclick -> fullscreen exit/enter in all modes
                   plyr.addEventListener('dblclick', function(e) {
@@ -2611,15 +2808,34 @@ class MainActivity : AppCompatActivity() {
                     }
                   }, true);
 
-                  // Small-screen touch handler: 1 tap toggles controls on/off; 2 taps toggles play/pause
+                  // Small-screen unified gestures:
+                  // - Horizontal swipe: fast Bilibili-style scrub seek + time/bar HUD
+                  // - Long-press (320ms): 2.0x speed fast-forward + animated chevrons pill
+                  // - Double-tap: play/pause + clean state pill
+                  // - Single-tap: toggle controls on/off
                   let touchStartX = 0;
                   let touchStartY = 0;
                   let touchMoved = false;
                   let touchOnSurface = false;
+                  let verticalScrolling = false;
+                  let horizontalSeeking = false;
+                  let longPressBoosting = false;
+                  let startVideoTime = 0;
+                  let startVideoDur = 0;
+                  let targetSeekSec = 0;
                   let lastTapAt = 0;
                   let singleTapTimer = null;
+                  let longPressTimer = null;
+
+                  function clearLongPress() {
+                    if (longPressTimer) {
+                      clearTimeout(longPressTimer);
+                      longPressTimer = null;
+                    }
+                  }
 
                   plyr.addEventListener('touchstart', function(e) {
+                    clearLongPress();
                     if (isFullscreenNow() || !e.touches || e.touches.length !== 1) {
                       touchOnSurface = false;
                       return;
@@ -2636,31 +2852,102 @@ class MainActivity : AppCompatActivity() {
                     }
                     touchOnSurface = true;
                     touchMoved = false;
+                    verticalScrolling = false;
+                    horizontalSeeking = false;
+                    longPressBoosting = false;
                     touchStartX = e.touches[0].clientX;
                     touchStartY = e.touches[0].clientY;
+                    startVideoTime = video && isFinite(video.currentTime) ? video.currentTime : 0;
+                    startVideoDur = video && isFinite(video.duration) ? video.duration : 0;
+                    targetSeekSec = startVideoTime;
+
+                    longPressTimer = setTimeout(function() {
+                      longPressTimer = null;
+                      if (!touchOnSurface || touchMoved || verticalScrolling || horizontalSeeking || isFullscreenNow()) return;
+                      longPressBoosting = true;
+                      if (singleTapTimer) { clearTimeout(singleTapTimer); singleTapTimer = null; }
+                      window.__missStartSpeedBoost(2.0);
+                      ensureSmallScreenHud(plyr).showSpeed(true);
+                    }, 320);
                   }, { passive: true });
 
                   plyr.addEventListener('touchmove', function(e) {
-                    if (!touchOnSurface || !e.touches || e.touches.length !== 1) return;
-                    const dx = e.touches[0].clientX - touchStartX;
-                    const dy = e.touches[0].clientY - touchStartY;
-                    if (Math.hypot(dx, dy) > 12) {
-                      touchMoved = true;
-                    }
-                  }, { passive: true });
-
-                  plyr.addEventListener('touchend', function(e) {
-                    if (!touchOnSurface || touchMoved || isFullscreenNow()) {
-                      touchOnSurface = false;
+                    if (!touchOnSurface || !e.touches || e.touches.length !== 1 || isFullscreenNow()) return;
+                    if (longPressBoosting) {
+                      e.preventDefault();
                       return;
                     }
+                    if (verticalScrolling) return;
+
+                    const dx = e.touches[0].clientX - touchStartX;
+                    const dy = e.touches[0].clientY - touchStartY;
+                    const absX = Math.abs(dx);
+                    const absY = Math.abs(dy);
+
+                    if (!horizontalSeeking) {
+                      if (absX > 10 || absY > 10) {
+                        touchMoved = true;
+                        clearLongPress();
+                      }
+                      if (absY > 12 && absY >= absX) {
+                        verticalScrolling = true;
+                        return;
+                      }
+                      if (absX > 14 && absX > absY * 1.2) {
+                        horizontalSeeking = true;
+                      }
+                    }
+
+                    if (horizontalSeeking) {
+                      e.preventDefault();
+                      const width = Math.max(1, plyr.offsetWidth || window.innerWidth || 360);
+                      const dur = startVideoDur;
+                      let span = 240;
+                      if (dur > 0 && dur <= 300) span = Math.max(45, dur * 0.65);
+                      else if (dur > 300 && dur <= 1800) span = Math.max(180, Math.min(480, dur * 0.35));
+                      else if (dur > 1800) span = Math.max(360, Math.min(780, dur * 0.13));
+                      const delta = (dx / width) * span;
+                      targetSeekSec = dur > 0
+                        ? Math.max(0, Math.min(dur, startVideoTime + delta))
+                        : Math.max(0, startVideoTime + delta);
+                      ensureSmallScreenHud(plyr).showSeek(targetSeekSec, dur);
+                    }
+                  }, { passive: false });
+
+                  function finishSmallTouch(commit) {
+                    clearLongPress();
+                    if (!touchOnSurface) return;
                     touchOnSurface = false;
+
+                    if (longPressBoosting) {
+                      longPressBoosting = false;
+                      window.__missStopSpeedBoost();
+                      ensureSmallScreenHud(plyr).showSpeed(false);
+                      return;
+                    }
+
+                    if (horizontalSeeking) {
+                      horizontalSeeking = false;
+                      const hud = ensureSmallScreenHud(plyr);
+                      if (commit) {
+                        window.__missSeekTo(targetSeekSec);
+                        hud.hideSeek(360);
+                      } else {
+                        hud.hideSeek(0);
+                      }
+                      return;
+                    }
+
+                    if (!commit || touchMoved || verticalScrolling || isFullscreenNow()) return;
+
                     const now = Date.now();
                     if (singleTapTimer && (now - lastTapAt) < 250) {
                       clearTimeout(singleTapTimer);
                       singleTapTimer = null;
                       lastTapAt = 0;
-                      window.__missTogglePlayPause();
+                      const state = window.__missTogglePlayPause();
+                      if (state === 'paused') ensureSmallScreenHud(plyr).showState('已暂停');
+                      else if (state === 'playing') ensureSmallScreenHud(plyr).showState('继续播放');
                       return;
                     }
                     lastTapAt = now;
@@ -2670,7 +2957,10 @@ class MainActivity : AppCompatActivity() {
                       const currentlyVisible = isControlsVisible(plyr);
                       setControlsVisible(plyr, !currentlyVisible, video);
                     }, 230);
-                  }, { passive: true });
+                  }
+
+                  plyr.addEventListener('touchend', function() { finishSmallTouch(true); }, { passive: true });
+                  plyr.addEventListener('touchcancel', function() { finishSmallTouch(false); }, { passive: true });
                 }
 
                 function bindVideo(video) {

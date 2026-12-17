@@ -1,7 +1,21 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun signingProp(envKey: String, localKey: String): String? {
+    return System.getenv(envKey)?.takeIf { it.isNotBlank() }
+        ?: localProps.getProperty(localKey)?.takeIf { it.isNotBlank() }
 }
 
 android {
@@ -12,8 +26,8 @@ android {
         applicationId = "com.miss.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -23,13 +37,13 @@ android {
     }
 
     signingConfigs {
-        val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
-        if (!keystorePath.isNullOrBlank()) {
+        val keystorePath = signingProp("ANDROID_KEYSTORE_PATH", "miss.keystore.path")
+        if (!keystorePath.isNullOrBlank() && file(keystorePath).isFile) {
             create("release") {
                 storeFile = file(keystorePath)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                storePassword = signingProp("ANDROID_KEYSTORE_PASSWORD", "miss.keystore.password")
+                keyAlias = signingProp("ANDROID_KEY_ALIAS", "miss.key.alias")
+                keyPassword = signingProp("ANDROID_KEY_PASSWORD", "miss.key.password")
             }
         }
     }
@@ -47,6 +61,8 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
         }
     }
 
